@@ -1,26 +1,29 @@
-import unittest, datetime as dt
-from crawler.us_fin import rows_from_facts, fyk
+import unittest
+from crawler.us_fin import parse, merge
 
 
-def fact(start, end, val, form="10-K", filed="2025-01-01"):
-    return {"start": start, "end": end, "val": val, "form": form, "filed": filed}
+def ts(k, rows):
+    return {"meta": {"type": [k]}, k: [{"asOfDate": d, "reportedValue": {"raw": v}} for d, v in rows]}
 
 
 class TestUsFin(unittest.TestCase):
-    def test_fiscal_year_key(self):
-        self.assertEqual(fyk("2025-01-31"), 2024)   # 1 月底結帳算前一年
-        self.assertEqual(fyk("2025-06-30"), 2025)
+    def test_parse(self):
+        j = {"timeseries": {"result": [ts("annualOperatingRevenue", [("2025-09-27", 416161e6)]),
+                                        ts("annualGrossProfit", [("2025-09-27", 195201e6)]),
+                                        ts("annualOperatingIncome", [("2025-09-27", 133050e6)])]}}
+        self.assertEqual(parse(j), {"2025-09": [416161, 195201, 133050]})
 
-    def test_rows(self):
-        facts = {"facts": {"us-gaap": {
-            "Revenues": {"units": {"USD": [fact("2024-01-01", "2024-12-31", 1000e6),
-                                           fact("2024-10-01", "2024-12-31", 300e6)]}},   # 季資料要排除
-            "CostOfRevenue": {"units": {"USD": [fact("2024-01-01", "2024-12-31", 600e6)]}},
-            "OperatingIncomeLoss": {"units": {"USD": [fact("2024-01-01", "2024-12-31", 150e6, filed="2025-01-01"),
-                                                      fact("2024-01-01", "2024-12-31", 160e6, form="10-K/A", filed="2025-03-01")]}},
-        }}}
-        rows = rows_from_facts(facts, dt.date(2026, 1, 1))
-        self.assertEqual(rows, [["2024-12", 1000, 400, 160]])   # 毛利＝營收−成本；更正後的年報優先
+    def test_merge_only_newer_years(self):
+        old = [["2024-12", 100, 40, 10], ["2025-12", 110, 45, 12]]
+        new = {"2025-12": [999, 999, 999], "2026-12": [120, 50, 15]}   # 舊年度不覆蓋
+        self.assertEqual(merge(old, new), old + [["2026-12", 120, 50, 15]])
+
+    def test_merge_keeps_no_gross_profit(self):
+        old = [["2025-12", 2530, None, 535]]                            # 原本沒有毛利（服務業）
+        self.assertEqual(merge(old, {"2026-12": [2800, 900, 600]})[-1], ["2026-12", 2800, None, 600])
+
+    def test_merge_new_listing(self):
+        self.assertEqual(merge(None, {"2026-06": [50, 20, -5]}), [["2026-06", 50, 20, -5]])
 
 
 if __name__ == "__main__":
