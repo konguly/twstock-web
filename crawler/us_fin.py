@@ -7,7 +7,7 @@
 - 某家公司沒資料就沿用它上次的資料；抓到的檔太少或公司不到 8 成時不更新日期，下次排程再試。
 - 失敗不影響台股更新（workflow 用 || 接住）。
 """
-import json, os, sys, time, datetime as dt, urllib.request, argparse
+import json, os, re, sys, time, datetime as dt, urllib.request, argparse
 
 # SEC 規定要有「名稱＋聯絡 email」的 User-Agent；被拒時依序換下一個試
 UAS = ["konguly twstock-web konguly@users.noreply.github.com",
@@ -95,7 +95,7 @@ LAST_ERR = ""
 
 def note(msg):
     global LAST_ERR
-    if msg != LAST_ERR:
+    if True:
         print("SEC:", msg, "| UA:", UA["User-Agent"], flush=True)
     LAST_ERR = msg
 
@@ -119,7 +119,7 @@ def fetch_frames(years):
                 except urllib.error.HTTPError as e:
                     j = None
                     if e.code == 404: break          # 這一年還沒有資料
-                    note(f"HTTP {e.code} {e.reason} {e.read()[:150]!r}")
+                    note(f"HTTP {e.code} {e.reason} " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", e.read().decode("utf-8", "replace")))[:400])
                     if e.code == 403 and ok == 0: next_ua()
                     time.sleep(3)
                 except Exception as e:
