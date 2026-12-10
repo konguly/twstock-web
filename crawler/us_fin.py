@@ -7,13 +7,13 @@
 - 某家公司沒資料就沿用它上次的資料；抓到的檔太少或公司不到 8 成時不更新日期，下次排程再試。
 - 失敗不影響台股更新（workflow 用 || 接住）。
 """
-import json, os, re, sys, time, datetime as dt, urllib.request, argparse
+import gzip, zlib, json, os, re, sys, time, datetime as dt, urllib.request, argparse
 
 # SEC 規定要有「名稱＋聯絡 email」的 User-Agent；被拒時依序換下一個試
 UAS = ["konguly twstock-web konguly@users.noreply.github.com",
        "twstock-web/1.0 (https://github.com/konguly/twstock-web; konguly@users.noreply.github.com)",
        "Mozilla/5.0 (compatible; twstock-web; konguly@users.noreply.github.com)"]
-UA = {"User-Agent": UAS[0], "Accept-Encoding": "identity"}
+UA = {"User-Agent": UAS[0], "Accept-Encoding": "gzip, deflate", "Host": "data.sec.gov"}
 URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
 FRAME = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
 REV = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
@@ -87,7 +87,10 @@ def rows_from_series(S, today=None):
 def get(url):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+        b = r.read()
+        if r.headers.get("Content-Encoding") == "gzip": b = gzip.decompress(b)
+        elif r.headers.get("Content-Encoding") == "deflate": b = zlib.decompress(b)
+        return json.loads(b)
 
 
 LAST_ERR = ""
@@ -119,7 +122,7 @@ def fetch_frames(years):
                 except urllib.error.HTTPError as e:
                     j = None
                     if e.code == 404: break          # 這一年還沒有資料
-                    note(f"HTTP {e.code} {e.reason} " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", e.read().decode("utf-8", "replace")))[:400])
+                    note(f"HTTP {e.code} {e.reason} " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", e.read().decode("utf-8", "replace")))[:90])
                     if e.code == 403 and ok == 0: next_ua()
                     time.sleep(3)
                 except Exception as e:
