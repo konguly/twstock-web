@@ -1,14 +1,17 @@
-"""美股成長力道（營收、毛利、營業利益）每週更新：到美國證管會（SEC）抓每家公司的年報數字。
+"""美股成長力道（營收、毛利、營業利益）每週更新：到美國證管會（SEC）抓年報數字。
+用 SEC frames（每個科目、每個日曆年一個檔），約 90 次請求、1~2 分鐘。
+（不要改成逐家抓 companyfacts：1,100 多家、每家數 MB，排程會跑超過半小時。）
 
 用法：python -m crawler.us_fin --site site --state state [--force]
 - 一週內更新過就直接沿用上次的結果（存在 state/us_fin.json），不重抓。
-- 某家公司抓失敗就沿用它上次的資料；整體成功不到 8 成時不更新日期，下次排程再試。
+- 某家公司沒資料就沿用它上次的資料；抓到的檔太少或公司不到 8 成時不更新日期，下次排程再試。
 - 失敗不影響台股更新（workflow 用 || 接住）。
 """
 import json, os, sys, time, datetime as dt, urllib.request, argparse
 
 UA = {"User-Agent": "twstock-web (konguly) konguly@users.noreply.github.com"}
 URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
+FRAME = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
 REV = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
 OTHER = ("GrossProfit", "CostOfRevenue", "CostOfGoodsAndServicesSold", "OperatingIncomeLoss", "CostsAndExpenses", "NetIncomeLoss")
 REFRESH_DAYS = 7
@@ -37,8 +40,14 @@ def annual(facts, concept):
 
 
 def rows_from_facts(facts, today=None):
+    """單一公司的 companyfacts 檔 -> 成長力道資料列（目前只用在測試）"""
+    return rows_from_series({c: annual(facts, c) for c in REV + OTHER}, today)
+
+
+def rows_from_series(S, today=None):
+    """S: {科目: {期末日: 數值}} -> [[年月, 營收, 毛利, 營業利益], ...]（百萬美元）"""
     today = today or dt.date.today()
-    S = {c: annual(facts, c) for c in REV + OTHER}
+    S = {c: S.get(c) or {} for c in REV + OTHER}
     ends = set()
     for c in REV + ("OperatingIncomeLoss", "NetIncomeLoss"):
         ends |= set(S[c])
@@ -71,10 +80,37 @@ def rows_from_facts(facts, today=None):
     return out
 
 
-def fetch(cik):
-    req = urllib.request.Request(URL.format(int(cik)), headers=UA)
-    with urllib.request.urlopen(req, timeout=30) as r:
+def get(url):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)
+
+
+def fetch_frames(years):
+    """用 SEC frames（每個科目、每個日曆年一個檔，全部公司都在裡面）抓資料：約 90 次請求、1 分鐘內。
+    回傳 {cik: {科目: {期末日: 數值}}} 與成功的檔數"""
+    out, ok, tried = {}, 0, 0
+    for c in REV + OTHER:
+        for y in years:
+            tried += 1
+            for k in range(3):
+                try:
+                    j = get(FRAME.format(c, y)); break
+                except urllib.error.HTTPError as e:
+                    j = None
+                    if e.code == 404: break          # 這一年還沒有資料
+                    time.sleep(3)
+                except Exception:
+                    j = None; time.sleep(3)
+            if j is None:
+                if ok == 0 and tried >= 5:
+                    raise RuntimeError("SEC 連不上")
+                continue
+            ok += 1
+            for x in j.get("data", []):
+                out.setdefault(str(x["cik"]), {}).setdefault(c, {})[x["end"]] = x["val"]
+            time.sleep(0.15)                         # SEC 限制每秒 10 次
+    return out, ok
 
 
 def main():
@@ -92,27 +128,20 @@ def main():
         print(f"美股成長力道：{last} 更新過，沿用（{len(fin)} 檔）"); return 0
     D = json.load(open(os.path.join(a.site, "us", "index.json"), encoding="utf-8"))
     ci = {c: i for i, c in enumerate(D["cols"])}
-    todo = [(r[0], r[ci["cik"]]) for r in D["rows"] if len(r) > ci["cik"] and r[ci["cik"]]]
+    todo = [(r[0], str(r[ci["cik"]])) for r in D["rows"] if len(r) > ci["cik"] and r[ci["cik"]]]
+    today = dt.date.today()
+    data, nframes = fetch_frames(range(today.year - 9, today.year + 1))
     ok = 0; new = dict(fin)
-    for i, (t, cik) in enumerate(todo):
-        for k in range(3):
-            try:
-                rows = rows_from_facts(fetch(cik)); break
-            except urllib.error.HTTPError as e:
-                rows = None
-                if e.code == 404: break        # 還沒有任何 XBRL 財報（例如剛上市）
-                time.sleep(2)
-            except Exception:
-                rows = None; time.sleep(2)
+    for t, cik in todo:
+        rows = rows_from_series(data.get(cik, {}), today)
         if rows:
             new[t] = rows; ok += 1
-        time.sleep(0.12)                       # SEC 限制每秒 10 次
     json.dump(new, open(fp, "w", encoding="utf-8"), separators=(",", ":"))
-    good = ok >= len(todo) * 0.8
+    good = nframes >= 40 and ok >= sum(1 for t, _ in todo if t in fin) * 0.8
     os.makedirs(a.state, exist_ok=True)
     json.dump({"updated": dt.date.today().isoformat() if good else last, "fin": new},
               open(sp, "w", encoding="utf-8"), separators=(",", ":"))
-    print(f"美股成長力道更新 {ok}/{len(todo)} 檔" + ("" if good else "（不到 8 成，下次再試）"))
+    print(f"美股成長力道更新 {ok}/{len(todo)} 檔（SEC frames {nframes} 個檔）" + ("" if good else "（資料不足，下次再試）"))
     return 0
 
 
