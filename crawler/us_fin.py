@@ -1,0 +1,120 @@
+"""美股成長力道（營收、毛利、營業利益）每週更新：到美國證管會（SEC）抓每家公司的年報數字。
+
+用法：python -m crawler.us_fin --site site --state state [--force]
+- 一週內更新過就直接沿用上次的結果（存在 state/us_fin.json），不重抓。
+- 某家公司抓失敗就沿用它上次的資料；整體成功不到 8 成時不更新日期，下次排程再試。
+- 失敗不影響台股更新（workflow 用 || 接住）。
+"""
+import json, os, sys, time, datetime as dt, urllib.request, argparse
+
+UA = {"User-Agent": "twstock-web (konguly) konguly@users.noreply.github.com"}
+URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
+REV = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
+OTHER = ("GrossProfit", "CostOfRevenue", "CostOfGoodsAndServicesSold", "OperatingIncomeLoss", "CostsAndExpenses", "NetIncomeLoss")
+REFRESH_DAYS = 7
+
+
+def fyk(end):
+    """會計年度：3 月以後結束算當年，1~2 月結束算前一年（例如零售業 1 月底結帳）"""
+    y, m = int(end[:4]), int(end[5:7])
+    return y if m >= 3 else y - 1
+
+
+def annual(facts, concept):
+    """某科目的年度數字 {期末日: 數值}：期間約一年、年報（10-K），同一期末日取最後申報的那筆"""
+    units = ((facts.get("facts", {}).get("us-gaap", {}).get(concept) or {}).get("units") or {}).get("USD") or []
+    best = {}
+    for x in units:
+        if not x.get("start") or not str(x.get("form", "")).startswith("10-K"):
+            continue
+        days = (dt.date.fromisoformat(x["end"]) - dt.date.fromisoformat(x["start"])).days
+        if not 340 <= days <= 390:
+            continue
+        old = best.get(x["end"])
+        if old is None or x.get("filed", "") > old[1]:
+            best[x["end"]] = (x["val"], x.get("filed", ""))
+    return {e: v for e, (v, f) in best.items()}
+
+
+def rows_from_facts(facts, today=None):
+    today = today or dt.date.today()
+    S = {c: annual(facts, c) for c in REV + OTHER}
+    ends = set()
+    for c in REV + ("OperatingIncomeLoss", "NetIncomeLoss"):
+        ends |= set(S[c])
+    byfy = {}
+    for e in ends:
+        if e > today.isoformat():
+            continue
+        k = fyk(e)
+        if k not in byfy or e > byfy[k]:
+            byfy[k] = e
+    out = []
+    for k in sorted(byfy):
+        if k < today.year - 7:
+            continue
+        e = byfy[k]
+        rv = [S[c][e] for c in REV if S[c].get(e)]
+        rev = max(rv) if rv else None
+        gp = S["GrossProfit"].get(e)
+        if gp is None and rev:
+            for c in ("CostOfRevenue", "CostOfGoodsAndServicesSold"):
+                if e in S[c]:
+                    gp = rev - S[c][e]; break
+        op = S["OperatingIncomeLoss"].get(e)
+        if op is None and rev and e in S["CostsAndExpenses"]:
+            op = rev - S["CostsAndExpenses"][e]
+        if rev is None and op is None:
+            continue
+        r = lambda v: None if v is None else round(v / 1e6)
+        out.append([e[:7], r(rev), r(gp), r(op)])
+    return out
+
+
+def fetch(cik):
+    req = urllib.request.Request(URL.format(int(cik)), headers=UA)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--site", default="site"); ap.add_argument("--state", default="state")
+    ap.add_argument("--force", action="store_true")
+    a = ap.parse_args()
+    sp, fp = os.path.join(a.state, "us_fin.json"), os.path.join(a.site, "us", "fin.json")
+    base = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
+    st = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    fin = st.get("fin") or base
+    last = st.get("updated")
+    if last and not a.force and (dt.date.today() - dt.date.fromisoformat(last)).days < REFRESH_DAYS:
+        json.dump(fin, open(fp, "w", encoding="utf-8"), separators=(",", ":"))
+        print(f"美股成長力道：{last} 更新過，沿用（{len(fin)} 檔）"); return 0
+    D = json.load(open(os.path.join(a.site, "us", "index.json"), encoding="utf-8"))
+    ci = {c: i for i, c in enumerate(D["cols"])}
+    todo = [(r[0], r[ci["cik"]]) for r in D["rows"] if len(r) > ci["cik"] and r[ci["cik"]]]
+    ok = 0; new = dict(fin)
+    for i, (t, cik) in enumerate(todo):
+        for k in range(3):
+            try:
+                rows = rows_from_facts(fetch(cik)); break
+            except urllib.error.HTTPError as e:
+                rows = None
+                if e.code == 404: break        # 還沒有任何 XBRL 財報（例如剛上市）
+                time.sleep(2)
+            except Exception:
+                rows = None; time.sleep(2)
+        if rows:
+            new[t] = rows; ok += 1
+        time.sleep(0.12)                       # SEC 限制每秒 10 次
+    json.dump(new, open(fp, "w", encoding="utf-8"), separators=(",", ":"))
+    good = ok >= len(todo) * 0.8
+    os.makedirs(a.state, exist_ok=True)
+    json.dump({"updated": dt.date.today().isoformat() if good else last, "fin": new},
+              open(sp, "w", encoding="utf-8"), separators=(",", ":"))
+    print(f"美股成長力道更新 {ok}/{len(todo)} 檔" + ("" if good else "（不到 8 成，下次再試）"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
