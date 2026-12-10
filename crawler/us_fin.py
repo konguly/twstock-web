@@ -9,7 +9,11 @@
 """
 import json, os, sys, time, datetime as dt, urllib.request, argparse
 
-UA = {"User-Agent": "twstock-web (konguly) konguly@users.noreply.github.com"}
+# SEC 規定要有「名稱＋聯絡 email」的 User-Agent；被拒時依序換下一個試
+UAS = ["konguly twstock-web konguly@users.noreply.github.com",
+       "twstock-web/1.0 (https://github.com/konguly/twstock-web; konguly@users.noreply.github.com)",
+       "Mozilla/5.0 (compatible; twstock-web; konguly@users.noreply.github.com)"]
+UA = {"User-Agent": UAS[0], "Accept-Encoding": "identity"}
 URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
 FRAME = "https://data.sec.gov/api/xbrl/frames/us-gaap/{}/USD/CY{}.json"
 REV = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet")
@@ -86,6 +90,22 @@ def get(url):
         return json.load(r)
 
 
+LAST_ERR = ""
+
+
+def note(msg):
+    global LAST_ERR
+    if msg != LAST_ERR:
+        print("SEC:", msg, "| UA:", UA["User-Agent"], flush=True)
+    LAST_ERR = msg
+
+
+def next_ua():
+    i = UAS.index(UA["User-Agent"])
+    if i + 1 < len(UAS):
+        UA["User-Agent"] = UAS[i + 1]
+
+
 def fetch_frames(years):
     """用 SEC frames（每個科目、每個日曆年一個檔，全部公司都在裡面）抓資料：約 90 次請求、1 分鐘內。
     回傳 {cik: {科目: {期末日: 數值}}} 與成功的檔數"""
@@ -99,14 +119,17 @@ def fetch_frames(years):
                 except urllib.error.HTTPError as e:
                     j = None
                     if e.code == 404: break          # 這一年還沒有資料
+                    note(f"HTTP {e.code} {e.reason} {e.read()[:150]!r}")
+                    if e.code == 403 and ok == 0: next_ua()
                     time.sleep(3)
-                except Exception:
-                    j = None; time.sleep(3)
+                except Exception as e:
+                    j = None; note(repr(e)[:200]); time.sleep(3)
             if j is None:
                 if ok == 0 and tried >= 5:
-                    raise RuntimeError("SEC 連不上")
+                    raise RuntimeError("SEC 連不上：" + LAST_ERR)
                 continue
             ok += 1
+            if ok == 1: print("SEC 連線成功，UA:", UA["User-Agent"], flush=True)
             for x in j.get("data", []):
                 out.setdefault(str(x["cik"]), {}).setdefault(c, {})[x["end"]] = x["val"]
             time.sleep(0.15)                         # SEC 限制每秒 10 次
