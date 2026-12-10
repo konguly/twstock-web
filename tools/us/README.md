@@ -5,7 +5,7 @@
 - `docs/us/index.json`：股票清單、三項條件、回測結果
 - `docs/us/fin.json`：每家公司的成長力道（營收、毛利、營業利益）
 
-每天的收盤價不用這裡處理，`crawler/us_prices.py` 會在每日排程裡自動更新。
+每天的收盤價不用這裡處理，`crawler/us_prices.py` 會在每日排程裡自動更新。成長力道（`fin.json`）由 `crawler/us_fin.py` 每週從 SEC 重抓一次（結果存在 data 分支的 `us_fin.json`），所以換股時產生的 `fin.json` 只是起始資料；換股上傳新的 `fin.json` 後，之後一週內排程就會接手更新。
 
 ## 選股條件
 
