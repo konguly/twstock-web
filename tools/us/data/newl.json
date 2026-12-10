@@ -1,0 +1,362 @@
+{
+ "SPCX": {
+  "cik": "1181412",
+  "sic": "7370",
+  "price": 127.44,
+  "mcap_b": 1730.8,
+  "ipo": "2026-06-12",
+  "name": "Space Exploration Technologies Corp."
+ },
+ "ANT": {
+  "cik": "2130357",
+  "sic": "7372",
+  "price": 82.79,
+  "mcap_b": 1106.6,
+  "ipo": "2026-11-19",
+  "name": "Anthropic, PBC"
+ },
+ "SNDK": {
+  "cik": "2023554",
+  "sic": "3572",
+  "price": 73.61,
+  "mcap_b": 83.8,
+  "ipo": "2025-02-13",
+  "name": "Sandisk Corporation"
+ },
+ "HONA": {
+  "cik": "2089271",
+  "sic": "3724",
+  "price": 157.84,
+  "mcap_b": 50,
+  "ipo": "2026-06-15",
+  "name": "Honeywell Aerospace Inc."
+ },
+ "VYLR": {
+  "cik": "2128626",
+  "sic": "0100",
+  "price": 69.47,
+  "mcap_b": 46.4,
+  "ipo": "2026-10-01",
+  "name": "Vylor Inc."
+ },
+ "JBS": {
+  "cik": "1791942",
+  "sic": "2011",
+  "price": 12.23,
+  "mcap_b": 40.2,
+  "ipo": "2025-06-13",
+  "name": "JBS N.V."
+ },
+ "SUNB": {
+  "cik": "2083785",
+  "sic": "7359",
+  "price": 74.78,
+  "mcap_b": 30.6,
+  "ipo": "2026-03-02",
+  "name": "Sunbelt Rentals Holdings, Inc."
+ },
+ "ARXS": {
+  "cik": "2093536",
+  "sic": "3728",
+  "price": 50.71,
+  "mcap_b": 21.8,
+  "ipo": "2026-04-16",
+  "name": "Arxis, Inc."
+ },
+ "CBRS": {
+  "cik": "2021728",
+  "sic": "3674",
+  "price": 89.68,
+  "mcap_b": 21.8,
+  "ipo": "2026-05-14",
+  "name": "Cerebras Systems Inc."
+ },
+ "FDXF": {
+  "cik": "2082247",
+  "sic": "4513",
+  "price": 118.71,
+  "mcap_b": 17.7,
+  "ipo": "2026-05-27",
+  "name": "FedEx Freight Holding Company, Inc."
+ },
+ "SAIL": {
+  "cik": "2030781",
+  "sic": "7372",
+  "price": 22.87,
+  "mcap_b": 13.1,
+  "ipo": "2025-02-13",
+  "name": "SailPoint, Inc."
+ },
+ "MAIR": {
+  "cik": "2098430",
+  "sic": "3564",
+  "price": 23.4,
+  "mcap_b": 11.7,
+  "ipo": "2026-04-16",
+  "name": "Madison Air Solutions Corporation"
+ },
+ "NTSK": {
+  "cik": "2063196",
+  "sic": "7372",
+  "price": 26.44,
+  "mcap_b": 10.8,
+  "ipo": "2025-09-18",
+  "name": "Netskope, Inc."
+ },
+ "SOLS": {
+  "cik": "2064953",
+  "sic": "2800",
+  "price": 63.63,
+  "mcap_b": 10,
+  "ipo": "2025-10-20",
+  "name": "Solstice Advanced Materials, Inc."
+ },
+ "INIO": {
+  "cik": "2109150",
+  "sic": "3621",
+  "price": 12.98,
+  "mcap_b": 9.7,
+  "ipo": "2026-06-08",
+  "name": "Innio N.V."
+ },
+ "FIG": {
+  "cik": "1579878",
+  "sic": "7372",
+  "price": 17.11,
+  "mcap_b": 9.2,
+  "ipo": "2025-07-31",
+  "name": "Figma, Inc."
+ },
+ "HNGE": {
+  "cik": "1673743",
+  "sic": "7374",
+  "price": 109.06,
+  "mcap_b": 8.9,
+  "ipo": "2025-05-22",
+  "name": "Hinge Health, Inc."
+ },
+ "QNT": {
+  "cik": "2110105",
+  "sic": "7373",
+  "price": 32.49,
+  "mcap_b": 8.7,
+  "ipo": "2026-06-04",
+  "name": "Quantinuum Inc."
+ },
+ "RAL": {
+  "cik": "2041385",
+  "sic": "3823",
+  "price": 64.61,
+  "mcap_b": 7.2,
+  "ipo": "2025-06-25",
+  "name": "Ralliant Corporation"
+ },
+ "NAVN": {
+  "cik": "1639723",
+  "sic": "7372",
+  "price": 27.11,
+  "mcap_b": 7.1,
+  "ipo": "2025-10-30",
+  "name": "Navan, Inc."
+ },
+ "MBGL": {
+  "cik": "2090312",
+  "sic": "7389",
+  "price": 23.15,
+  "mcap_b": 6.8,
+  "ipo": "2026-06-26",
+  "name": "Mobility Global, Inc."
+ },
+ "OCTV": {
+  "cik": "2083632",
+  "sic": "7372",
+  "price": 22.55,
+  "mcap_b": 6.1,
+  "ipo": "2026-05-21",
+  "name": "Octave Intelligence plc"
+ },
+ "FPS": {
+  "cik": "2080126",
+  "sic": "3620",
+  "price": 18.82,
+  "mcap_b": 5.7,
+  "ipo": "2026-02-05",
+  "name": "Forgent Power Solutions, Inc."
+ },
+ "JMKE": {
+  "cik": "2127043",
+  "sic": "5812",
+  "price": 17.8,
+  "mcap_b": 5.7,
+  "ipo": "2026-07-30",
+  "name": "Jersey Mike's Subs Inc."
+ },
+ "MANE": {
+  "cik": "1827635",
+  "sic": "2834",
+  "price": 126.04,
+  "mcap_b": 5.3,
+  "ipo": "2026-02-04",
+  "name": "Veradermics, Incorporated"
+ },
+ "MMED": {
+  "cik": "2062583",
+  "sic": "3841",
+  "price": 18.84,
+  "mcap_b": 5.3,
+  "ipo": "2026-03-06",
+  "name": "MiniMed Group, Inc."
+ },
+ "MWH": {
+  "cik": "2065636",
+  "sic": "1600",
+  "price": 25.84,
+  "mcap_b": 5.2,
+  "ipo": "2026-02-12",
+  "name": "SOLV Energy, Inc."
+ },
+ "LGN": {
+  "cik": "2052568",
+  "sic": "1700",
+  "price": 33.47,
+  "mcap_b": 5.2,
+  "ipo": "2025-09-12",
+  "name": "Legence Corp."
+ },
+ "ALH": {
+  "cik": "1317685",
+  "sic": "3580",
+  "price": 25.72,
+  "mcap_b": 5.1,
+  "ipo": "2025-10-09",
+  "name": "Alliance Laundry Holdings Inc."
+ },
+ "NIQ": {
+  "cik": "2054696",
+  "sic": "7370",
+  "price": 16.94,
+  "mcap_b": 5,
+  "ipo": "2025-07-23",
+  "name": "NIQ Global Intelligence plc"
+ },
+ "DPC": {
+  "cik": "2107018",
+  "sic": "3360",
+  "price": 33.24,
+  "mcap_b": 5,
+  "ipo": "2026-06-25",
+  "name": "DPC Holdings PLC"
+ },
+ "VSNT": {
+  "cik": "2067876",
+  "sic": "4833",
+  "price": 35.31,
+  "mcap_b": 4.8,
+  "ipo": "2025-12-15",
+  "name": "Versant Media Group, Inc."
+ },
+ "BLLN": {
+  "cik": "2070849",
+  "sic": "8071",
+  "price": 94.15,
+  "mcap_b": 4.5,
+  "ipo": "2025-11-06",
+  "name": "BillionToOne, Inc."
+ },
+ "PBLS": {
+  "cik": "1657677",
+  "sic": "2834",
+  "price": 32.68,
+  "mcap_b": 4.1,
+  "ipo": "2026-06-10",
+  "name": "Parabilis Medicines, Inc."
+ },
+ "HTFL": {
+  "cik": "1464521",
+  "sic": "3841",
+  "price": 46.12,
+  "mcap_b": 4.1,
+  "ipo": "2025-08-11",
+  "name": "Heartflow, Inc."
+ },
+ "LFTO": {
+  "cik": "1850351",
+  "sic": "7374",
+  "price": 23.79,
+  "mcap_b": 4,
+  "ipo": "2026-06-04",
+  "name": "Liftoff Mobile, Inc."
+ },
+ "BETA": {
+  "cik": "1784570",
+  "sic": "3721",
+  "price": 16.4,
+  "mcap_b": 3.9,
+  "ipo": "2025-11-04",
+  "name": "BETA Technologies, Inc."
+ },
+ "VIA": {
+  "cik": "1603015",
+  "sic": "7372",
+  "price": 46.71,
+  "mcap_b": 3.8,
+  "ipo": "2025-09-12",
+  "name": "Via Transportation, Inc."
+ },
+ "EQPT": {
+  "cik": "1693736",
+  "sic": "7359",
+  "price": 14.8,
+  "mcap_b": 3.8,
+  "ipo": "2026-01-23",
+  "name": "EquipmentShare.com Inc."
+ },
+ "PTRN": {
+  "cik": "1811935",
+  "sic": "5961",
+  "price": 19.3,
+  "mcap_b": 3.4,
+  "ipo": "2025-09-19",
+  "name": "Pattern Group Inc."
+ },
+ "XE": {
+  "cik": "2088896",
+  "sic": "3443",
+  "price": 8.22,
+  "mcap_b": 3.3,
+  "ipo": "2026-04-24",
+  "name": "X-Energy, Inc."
+ },
+ "GRDN": {
+  "cik": "1802255",
+  "sic": "5912",
+  "price": 52.11,
+  "mcap_b": 3.3,
+  "ipo": "2024-09-26",
+  "name": "Guardian Pharmacy Services, Inc."
+ },
+ "WBI": {
+  "cik": "2064947",
+  "sic": "1389",
+  "price": 26.13,
+  "mcap_b": 3.2,
+  "ipo": "2025-09-17",
+  "name": "WaterBridge Infrastructure LLC"
+ },
+ "VGNT": {
+  "cik": "2078008",
+  "sic": "3714",
+  "price": 44.28,
+  "mcap_b": 3.1,
+  "ipo": "2026-03-27",
+  "name": "Versigent PLC"
+ },
+ "FLY": {
+  "cik": "1860160",
+  "sic": "3760",
+  "price": 18.14,
+  "mcap_b": 3.1,
+  "ipo": "2025-08-07",
+  "name": "Firefly Aerospace Inc."
+ }
+}
