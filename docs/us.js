@@ -173,7 +173,7 @@
     chk.forEach(function (c) {
       html += '<div class="ind"><div class="mk">' + (c[0] === "1" ? '<span class="ok-mk">✔</span>' : c[0] === "0" ? '<span class="no-mk">✘</span>' : '<span class="na-mk">—</span>') + '</div><div class="t">' + c[1] + '</div><div class="v">' + c[3] + '</div><div class="s">' + c[2] + "：" + esc(c[5]) + '</div><div class="std">標準 ' + c[4] + "</div></div>";
     });
-    html += (a.fy_end ? '<p class="note">最近一個會計年度結束於 ' + esc(a.fy_end) + (a.ipo ? "。新上市公司上市未滿 5 年，ROE 條件先記為未通過" : "") + "。</p>" : "") + "</section>";
+    html += (a.fy_end ? '<p class="note">最近一個會計年度結束於 ' + esc(a.fy_end) + (a.ipo ? "。新上市公司上市未滿 5 年，ROE 條件先記為未通過" : a.f.charAt(0) === "-" ? "。這家公司剛進入前 1,500 大，ROE 資料還不滿 5 年，暫不評估" : "") + "。</p>" : "") + "</section>";
     if (a.rh) {
       var y0 = +D.meta.screen_date.slice(0, 4) - 5;
       html += '<section class="sec"><h2>年度 ROE（%）</h2><div class="scroll"><table><tr><th>會計年度</th>' + a.rh.map(function (v, i) { return "<th>" + (y0 + i) + "</th>"; }).reverse().join("") +
@@ -197,12 +197,18 @@
       });
       box.innerHTML = '<div class="scroll">' + growthSvg(g) + "</div>" +
         '<p class="note">依會計年度（標示年度結束的年／月），金額單位百萬美元。毛利率＝營業毛利÷營收、營業費用率＝營業費用÷營收、營業利益率＝營業利益÷營收。' +
-        (g.gp.every(function (v) { return !isNum(v); }) ? "這家公司的財報沒有「營業毛利」（服務業常見），只畫營業利益。" : "") + "資料來源：SEC 年報。</p>";
+        (g.gp.every(function (v) { return !isNum(v); }) ? "這家公司的財報沒有「營業毛利」（服務業常見），只畫營業利益。" : "") + "資料來源：SEC 年報（新年度由 Yahoo Finance 自動補上）。</p>";
     }).catch(function () { var box = document.getElementById("growth"); if (box) box.innerHTML = '<p class="note">成長力道資料載入失敗。</p>'; });
   }
   function renderAbout() {
-    var Y = D.meta.backtest.years, rows = "";
-    Object.keys(Y).forEach(function (y) { var v = Y[y]; rows += "<tr><td>" + y + (y === "2026" ? "*" : "") + "</td><td>" + v[2] + "</td><td>" + pct(v[0]) + "</td><td>" + pct(v[1]) + "</td></tr>"; });
+    var Y = D.meta.backtest.years, rows = "", cy = D.meta.screen_date.slice(0, 4);
+    Object.keys(Y).forEach(function (y) { var v = Y[y]; rows += "<tr><td>" + y + (y === cy ? "*" : "") + "</td><td>" + v[2] + "</td><td>" + pct(v[0]) + "</td><td>" + pct(v[1]) + "</td></tr>"; });
+    // 已走完的年度（4月→隔年4月）：年化報酬與最差一年，每年換股後自動更新
+    var full = Object.keys(Y).filter(function (y) { return y < cy; }), gm = 1, gs = 1, worst = null;
+    full.forEach(function (y) { gm *= 1 + Y[y][0] / 100; gs *= 1 + Y[y][1] / 100; if (worst === null || Y[y][0] < worst) worst = Y[y][0]; });
+    var cg = function (g) { return (Math.pow(g, 1 / full.length) - 1) * 100; };
+    var summary = full.length ? full[0] + "～" + full[full.length - 1] + " 年化 " + fmt(cg(gm), 1, "%") + "，S&amp;P 500 " + fmt(cg(gs), 1, "%") + "；最差一年 " + pct(worst) +
+      (full[full.length - 1] === "2025" ? "；選中的股票約 70% 賺錢（全部股票平均 58%）" : "") + "。" : "";
     app.innerHTML = '<a class="back" href="#/">‹ 回清單</a><section class="sec about"><h2>選股方法（美股）</h2>' +
       "<p>從美國市值前 1,500 大公司（約等於 S&P 1500）中排除金融業，三項條件全部通過才入選：</p><ol>" +
       "<li><b>近 5 年 ROE 每年都 ≥ 12%</b>：長期高獲利，沒有爛掉的年度。</li>" +
@@ -211,8 +217,8 @@
       "<h3>為什麼和台股條件不一樣</h3><ul><li>台股的「PB ≤ 1.5、殖利率 ≥ 4%」在美股大型股每年只選得到 0～1 檔。</li>" +
       "<li>在美股回測中，要求「便宜」（低 PB、高殖利率）反而讓報酬變差；長期高 ROE＋營收成長＋回饋股東比較有效。</li></ul>" +
       "<h3>回測結果（每年 4 月底換股，等權重，已扣交易成本）</h3><div class=\"scroll\"><table><tr><th>年度（4月→隔年4月）</th><th>檔數</th><th>本方法</th><th>S&amp;P 500</th></tr>" + rows + "</table></div>" +
-      "<ul><li>2015～2025 年化 17.2%，S&amp;P 500 13.8%；最差一年 −6.2%；選中的股票約 70% 賺錢（全部股票平均 58%）。</li>" +
-      "<li>* 2026 為 4/30 至 " + esc(D.meta.price_date) + " 的報酬。</li></ul>" +
+      "<ul><li>" + summary + "</li>" +
+      "<li>* " + cy + " 為 4/30 至 " + esc(D.meta.price_date) + " 的報酬（每個交易日更新）。</li></ul>" +
       "<h3>使用方式（一年只動一次）</h3><ol><li>每年 4 月底看一次名單（美國公司年報多在 3 月底前公布）。</li><li>名單上有、手上沒有的，買進。</li><li>手上有、名單上已經沒有的，賣掉。</li><li>其他時間只看，不買也不賣。名單不到 10 檔時，沒買滿的部分留現金。</li></ol>" +
       "<h3>限制（請務必看）</h3><ul>" +
       "<li><b>結果可能高估</b>：已下市或被併購的公司查不到股價，只能排除，等於只看存活下來的公司；估計每年高估約 2～3 個百分點。</li>" +
@@ -220,7 +226,7 @@
       "<li>S&amp;P 500 在這段期間沒有任何一年（4月→4月）虧損，這方法的優勢是「選中的股票多數賺錢」，不保證每年贏大盤。</li>" +
       "<li><b>不含外國公司</b>：台積電、ASML、Novo 等申報 20-F 的外國公司，SEC 沒有它們的美國會計資料，不在名單內（S&amp;P 1500 也不收）。</li>" +
       "<li><b>新上市公司</b>：近年上市、市值 30 億美元以上的公司（例如 Anthropic、SpaceX）列在「全部股票」，標示「新上市」；要等滿 5 年財報才會評估。</li>" +
-      "<li>名單每年 4 月底更新一次；股價每個交易日收盤後更新（台灣時間平日晚上），目前為 " + esc(D.meta.price_date) + " 收盤。僅供自我檢視，非投資建議。</li></ul>" +
+      "<li>名單每年 4 月底更新一次，5 月初由網站排程自動從 Yahoo Finance 抓財報、Nasdaq 抓股票清單換股（2026 年以前的財報來自 SEC）；股價每個交易日收盤後更新（台灣時間平日晚上），目前為 " + esc(D.meta.price_date) + " 收盤。僅供自我檢視，非投資建議。</li></ul>" +
       "<h3>成長力道圖</h3><p>個股頁的「成長力道」和台股版相同：長條是營業毛利、營業費用、營業利益（百萬美元），折線是毛利率、營業費用率、營業利益率。美股依各公司的會計年度，資料來自 SEC 年報，每週自動更新一次：公司交出新年報後，一週內就會出現在圖上。</p></section>";
   }
   function route() {

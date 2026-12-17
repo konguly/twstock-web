@@ -162,23 +162,30 @@ def roe_series(F, seed, years):
         q, p = F.get(str(y)), F.get(str(y - 1))
         v = None
         if q and q[1] is not None and q[2] is not None:
-            if q[2] <= 0: v = -999.0
-            elif p and p[2] is not None and p[2] > 0: v = q[1] / ((q[2] + p[2]) / 2) * 100
+            if p and p[2] is not None and p[2] > 0:
+                eq = (q[2] + p[2]) / 2
+                v = q[1] / eq * 100 if eq > 0 else -999.0
             elif str(y) in seed: v = seed[str(y)]
-            else: v = q[1] / q[2] * 100
+            else: v = q[1] / q[2] * 100 if q[2] > 0 else -999.0
         elif str(y) in seed:
             v = seed[str(y)]
         out.append(v)
     return out
 
 
-def mcap_at(ch, shares, Y):
+def mcap_at(ch, shares, Y, nq_mc=None):
+    """4/30 市值。Yahoo 的股數有的已回溯調整股票分割、有的沒有，所以兩種都算，
+    挑和「Nasdaq 目前市值 × 4/30 股價 ÷ 目前股價」最接近的；差太多就用 Nasdaq 換算的。"""
     apr = ch["m"].get(f"{Y}-04") if ch else None
-    if not apr or not shares: return None
-    sh = [s for s in shares if s[0] <= f"{Y}-04-30"]
-    if not sh: return None
+    if not apr: return None
+    ref = nq_mc * apr[0] / ch["p"] if nq_mc and ch.get("p") else None
+    sh = [s for s in (shares or []) if s[0] <= f"{Y}-04-30"]
+    if not sh: return ref
     d, n = sh[-1]
-    return apr[0] * n * split_after(ch, d)
+    opts = {apr[0] * n, apr[0] * n * split_after(ch, d)}
+    if not ref: return min(opts)
+    best = min(opts, key=lambda m: abs(m / ref - 1))
+    return best if 0.6 < best / ref < 1.6 else ref
 
 
 def evaluate(Y, F, seed, ch, mcap):
@@ -328,13 +335,14 @@ def refresh_fund(FS, syms, force=False):
 # ---------- 換股 ----------
 def screen(Y, D, FS, NQ=None, limit=None):
     """用 Yahoo 財報重新換股。D：目前的網站名單；回傳新的網站名單（同格式）和明細。"""
-    seed = FS.get("seed", {}); F = FS.setdefault("f", {})
+    seed = FS.get("seed", {}); F = FS.setdefault("f", {}); skip = FS.setdefault("skip", {})
     old = {r[0]: r for r in D["rows"]}
     cut = cutoff_mcap(NQ, set(old)) if NQ else 0
     adds = []
     if NQ:
         for s in candidates(NQ, {t: row_get(D, r, "n") or "" for t, r in old.items()}):
             x = NQ[s]
+            if s in skip: continue
             if (is_recent_ipo(x, Y) and x["mc"] >= NEW_MIN * 0.8) or x["mc"] >= cut * 0.8: adds.append(s)
         print(f"Nasdaq 清單 {len(NQ)} 檔；前 {UNIV} 大門檻約 {cut/1e9:.1f}B 美元；候選新公司 {len(adds)} 檔")
     todo = list(old) + sorted(adds)
@@ -360,16 +368,18 @@ def screen(Y, D, FS, NQ=None, limit=None):
         ipo = row_get(D, r0, "ipo") if r0 is not None else (nq["ipo"] if is_recent_ipo(nq, Y) else None)
         if (ch is None or not ch.get("last") or ch["last"] < alive_cut) and Y == dt.date.today().year:
             print("移除（查不到最近股價，可能已下市或被併購）:", t); continue
-        mcap = mcap_at(ch, shares, Y)
-        if mcap is None and nq and ch and ch.get("p") and ch["m"].get(f"{Y}-04"):
-            mcap = nq["mc"] * ch["m"][f"{Y}-04"][0] / ch["p"]       # 沒有股數：用 Nasdaq 目前市值換算回 4/30
+        mcap = mcap_at(ch, shares, Y, nq["mc"] if nq else None)
         e = evaluate(Y, F.get(t, {}), seed.get(t, {}), ch, mcap)
         info[t] = e
         mc = mcap or 0
         if ipo and e["n_roe"] >= 5: ipo = None          # 滿 5 年財報：開始評估
         if r0 is None:
             if ipo and mc < NEW_MIN: continue
-            if not ipo and mc < cut: continue
+            if not ipo:
+                if mc < cut: continue
+                pa = ch["m"].get(f"{Y-1}-04") if ch else None
+                if not pa or not ch["m"].get(f"{Y}-04") or mc * pa[0] / ch["m"][f"{Y}-04"][0] >= cut:
+                    skip[t] = Y; continue
         elif NQ and not ipo and mc and mc < cut * 0.8:
             print(f"移除（市值 {mc/1e9:.1f}B，跌出前 {UNIV} 大）:", t); continue
         row = {c: row_get(D, r0, c) for c in D["cols"]} if r0 is not None else {c: None for c in D["cols"]}
@@ -428,8 +438,9 @@ def update_backtest(D, prevD=None):
 
 
 # ---------- 新上市（每週） ----------
-def add_new_listings(D, NQ):
+def add_new_listings(D, NQ, skip=None):
     have = {r[0]: (row_get(D, r, "n") or "") for r in D["rows"]}
+    have.update({s: "" for s in (skip or {})})
     yr = dt.date.today().year; added = []
     for s in sorted(candidates(NQ, have)):
         x = NQ[s]
@@ -471,6 +482,11 @@ def compare(D, new, info, FS):
     po, pn = set(picks(D)), set(picks(new))
     print(f"三項結果相同 {L['same_f']} 檔、不同 {len(L['diff_f'])} 檔；入選：SEC {len(po)}、Yahoo {len(pn)}、兩邊都有 {len(po & pn)}")
     print("只在 SEC 入選：", sorted(po - pn)); print("只在 Yahoo 入選：", sorted(pn - po))
+    ks = ("f", "rm", "shy", "rg", "mcap", "fy_end")
+    for t in sorted(po ^ pn) + [x[0] for x in L["diff_f"] if x[0] not in po ^ pn][:60]:
+        a = [row_get(D, old[t], k) for k in ks] if t in old else None
+        b = [row_get(new, nw[t], k) for k in ks] if t in nw else None
+        print("  ", t, "SEC", a, "Yahoo", b, "SEC ROE", seed.get(t), "Yahoo ROE", (info.get(t) or {}).get("rh"))
     for k, tol in (("rm", 1), ("shy", 0.5), ("rg", 1), ("mcap", 15), ("roe_year", 1)):
         v = L[k]; big = sorted([x for x in v if abs(x[-1]) > tol], key=lambda x: -abs(x[-1]))
         print(f"{k}: {len(v)} 筆可比，差距超過 {tol} 的 {len(big)} 筆；例：{big[:15]}")
@@ -516,7 +532,7 @@ def main():
     else:
         if refresh_fund(FS, [r[0] for r in D["rows"]]):
             try:
-                if add_new_listings(D, fetch_nasdaq()): changed = True
+                if add_new_listings(D, fetch_nasdaq(), FS.get("skip")): changed = True
             except Exception as e:
                 print("Nasdaq 清單抓不到，新上市下週再補：", repr(e)[:150])
         try: update_backtest(D)
