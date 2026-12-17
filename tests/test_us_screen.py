@@ -44,3 +44,14 @@ class TestUsScreen(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_mcap_at():
+    from crawler.us_screen import mcap_at
+    ch = {"m": {"2026-04": (76.31, 74.6)}, "p": 68.8, "sp": []}
+    sh = [("2026-03-31", 1.223e9), ("2026-06-30", 1.251e9)]
+    assert abs(mcap_at(ch, sh, 2026, 174.7e9) / 1e9 - 93.3) < 0.1      # Nasdaq 市值有錯時仍用股數
+    assert abs(mcap_at(ch, [("2026-03-31", 1.223e6)], 2026, 80e9) / 1e9 - 88.7) < 0.1   # 股數單位錯才用 Nasdaq
+    ch2 = {"m": {"2026-04": (100.0, 100.0)}, "p": 100.0, "sp": [("2026-04-15", 4.0)]}
+    assert mcap_at(ch2, [("2026-03-31", 1e9)], 2026, 400e9) == 400e9   # 分割前的股數：乘上分割比例
+    assert mcap_at(ch2, [("2026-03-31", 4e9)], 2026, 400e9) == 400e9   # 已調整過的股數

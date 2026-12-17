@@ -25,7 +25,7 @@ CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{}?interval=1mo&perio
 NASDAQ = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&offset=0&download=true"
 NASDAQ_H = dict(UA, Accept="application/json, text/plain, */*", Origin="https://www.nasdaq.com", Referer="https://www.nasdaq.com/")
 
-ANN = ["annualNetIncome", "annualStockholdersEquity", "annualOperatingRevenue",
+ANN = ["annualNetIncome", "annualStockholdersEquity", "annualOperatingRevenue", "annualTotalRevenue",
        "annualCashDividendsPaid", "annualCommonStockDividendPaid",
        "annualRepurchaseOfCapitalStock", "annualCommonStockPayments"]
 QSH = "quarterlyOrdinarySharesNumber"
@@ -101,7 +101,7 @@ def parse_fund(j):
     for end, m in by.items():
         div = m.get("annualCashDividendsPaid", m.get("annualCommonStockDividendPaid"))
         bb = m.get("annualRepurchaseOfCapitalStock", m.get("annualCommonStockPayments"))
-        rec = [end, m.get("annualNetIncome"), m.get("annualStockholdersEquity"), m.get("annualOperatingRevenue"),
+        rec = [end, m.get("annualNetIncome"), m.get("annualStockholdersEquity"), m.get("annualOperatingRevenue", m.get("annualTotalRevenue")),
                abs(div) if div is not None else None, abs(bb) if bb is not None else None]
         if all(x is None for x in rec[1:4]): continue
         y = str(fyk(end))
@@ -174,15 +174,22 @@ def roe_series(F, seed, years):
 
 
 def mcap_at(ch, shares, Y, nq_mc=None):
-    """4/30 市值。Yahoo 的股數有的已回溯調整股票分割、有的沒有，所以兩種都算，
-    挑和「Nasdaq 目前市值 × 4/30 股價 ÷ 目前股價」最接近的；差太多就用 Nasdaq 換算的。"""
+    """4/30 市值＝4/30 前最近一季的股數 × 4/30 股價。
+    股數日之後有股票分割時，Yahoo 的股數有的已回溯調整、有的沒有，兩種都算，
+    挑和「Nasdaq 目前市值 × 4/30 股價 ÷ 目前股價」最接近的。
+    沒有分割就直接用股數 × 股價（Nasdaq 的市值偶爾有錯，也可能是之後合併增資的股數），
+    除非差到 4 倍以上（股數單位有誤），才改用 Nasdaq 換算的。"""
     apr = ch["m"].get(f"{Y}-04") if ch else None
     if not apr: return None
     ref = nq_mc * apr[0] / ch["p"] if nq_mc and ch.get("p") else None
-    sh = [s for s in (shares or []) if s[0] <= f"{Y}-04-30"]
+    sh = [s for s in (shares or []) if s[0] <= f"{Y}-04-30" and s[1]]
     if not sh: return ref
     d, n = sh[-1]
-    opts = {apr[0] * n, apr[0] * n * split_after(ch, d)}
+    sp = split_after(ch, d)
+    if abs(sp - 1) < 1e-6:
+        m = apr[0] * n
+        return m if not ref or 0.25 < m / ref < 4 else ref
+    opts = [apr[0] * n, apr[0] * n * sp]
     if not ref: return min(opts)
     best = min(opts, key=lambda m: abs(m / ref - 1))
     return best if 0.6 < best / ref < 1.6 else ref
