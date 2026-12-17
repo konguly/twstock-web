@@ -55,3 +55,17 @@ def test_mcap_at():
     ch2 = {"m": {"2026-04": (100.0, 100.0)}, "p": 100.0, "sp": [("2026-04-15", 4.0)]}
     assert mcap_at(ch2, [("2026-03-31", 1e9)], 2026, 400e9) == 400e9   # 分割前的股數：乘上分割比例
     assert mcap_at(ch2, [("2026-03-31", 4e9)], 2026, 400e9) == 400e9   # 已調整過的股數
+
+
+def test_fill_rev():
+    from crawler.us_screen import fill_rev
+    F = {"2025": ["2025-03-31", 1, 2, None, 0, 0], "2026": ["2026-03-31", 1, 2, 5e9, 0, 0]}
+    fill_rev(F, [["2025-03", 4555, 1963, 655], ["2026-03", 4841, 2091, 775]])
+    assert F["2025"][3] == 4555e6 and F["2026"][3] == 5e9
+
+
+def test_seed_exact_min():
+    from crawler.us_screen import seed_from_index
+    D = {"meta": {"screen_date": "2026-04-30"}, "cols": ["c", "rm", "rh"],
+         "rows": [["ATR", 11.895, [13, 12, 13, 16, 15]]]}
+    assert seed_from_index(D)["ATR"]["2022"] == 11.895

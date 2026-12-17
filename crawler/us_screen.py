@@ -115,6 +115,17 @@ def fetch_fund(t, year0, shares=False):
     return parse_fund(getj(TS.format(urllib.parse.quote(ysym(t)), ",".join(types), p1, p2)))
 
 
+def fill_rev(Ft, fin_t):
+    """Yahoo 少數公司缺營收：用成長力道（us_fin，單位百萬美元）同一會計年度的營收補上"""
+    rv = {}
+    for r in fin_t or []:
+        try: y, m = int(r[0][:4]), int(r[0][5:7])
+        except (ValueError, TypeError, IndexError): continue
+        if r[1] is not None: rv[str(y if m >= 3 else y - 1)] = r[1] * 1e6
+    for y, rec in Ft.items():
+        if rec[3] is None and y in rv: rec[3] = rv[y]
+
+
 def merge_fund(old, new):
     """同一會計年度用新的覆蓋（公司可能重編；新的缺欄位就留舊的），舊年度保留"""
     m = dict(old or {})
@@ -142,8 +153,10 @@ def fetch_chart(t, y0):
           for v in ((r.get("events") or {}).get("splits") or {}).values()]
     meta = r.get("meta") or {}
     last = meta.get("regularMarketTime") or 0
+    first = meta.get("firstTradeDate")
     return {"m": m, "sp": sp, "p": meta.get("regularMarketPrice"),
-            "last": dt.datetime.fromtimestamp(last, dt.timezone.utc).date().isoformat() if last else None}
+            "last": dt.datetime.fromtimestamp(last, dt.timezone.utc).date().isoformat() if last else None,
+            "first": dt.datetime.fromtimestamp(first, dt.timezone.utc).date().isoformat() if first else None}
 
 
 def split_after(ch, d):
@@ -313,12 +326,17 @@ def seed_from_index(D):
     """網站上 SEC 算的 ROE（四捨五入到整數）當作 Yahoo 沒有的舊年度"""
     Y = int(D["meta"]["screen_date"][:4]); out = {}
     for r in D["rows"]:
-        rh = row_get(D, r, "rh")
-        if rh: out[r[0]] = {str(Y - 5 + i): v for i, v in enumerate(rh) if v is not None}
+        rh, rm = row_get(D, r, "rh"), row_get(D, r, "rm")
+        if not rh: continue
+        o = {str(Y - 5 + i): v for i, v in enumerate(rh) if v is not None}
+        if rm is not None and rm > -900:            # 最低那一年用沒四捨五入的數字，免得 11.6% 被當成 12%
+            for y, v in o.items():
+                if v > -900 and round(v) == round(rm): o[y] = round(rm, 3)
+        out[r[0]] = o
     return out
 
 
-def refresh_fund(FS, syms, force=False):
+def refresh_fund(FS, syms, force=False, FIN=None):
     """一週一次更新 state 的年度財報。回傳 True 表示這次有抓。"""
     last = FS.get("updated")
     if last and not force and (dt.date.today() - dt.date.fromisoformat(last)).days < REFRESH_DAYS:
@@ -328,6 +346,7 @@ def refresh_fund(FS, syms, force=False):
         try:
             new, _ = fetch_fund(t, y0); ok += 1
             if new: F[t] = merge_fund(F.get(t), new)
+            if t in F and FIN: fill_rev(F[t], FIN.get(t))
         except Exception as e:
             fails += 1
             if fails <= 3: print("Yahoo 財報:", t, repr(e)[:120], flush=True)
@@ -340,7 +359,7 @@ def refresh_fund(FS, syms, force=False):
 
 
 # ---------- 換股 ----------
-def screen(Y, D, FS, NQ=None, limit=None):
+def screen(Y, D, FS, NQ=None, limit=None, FIN=None):
     """用 Yahoo 財報重新換股。D：目前的網站名單；回傳新的網站名單（同格式）和明細。"""
     seed = FS.get("seed", {}); F = FS.setdefault("f", {}); skip = FS.setdefault("skip", {})
     old = {r[0]: r for r in D["rows"]}
@@ -360,6 +379,7 @@ def screen(Y, D, FS, NQ=None, limit=None):
         try:
             new, shares = fetch_fund(t, Y - 8, shares=True)
             if new: F[t] = merge_fund(F.get(t), new)
+            if t in F and FIN: fill_rev(F[t], FIN.get(t))
             time.sleep(SLEEP)
             ch = fetch_chart(t, Y - 1)
             ok += 1
@@ -372,7 +392,7 @@ def screen(Y, D, FS, NQ=None, limit=None):
             continue
         time.sleep(SLEEP)
         nq = (NQ or {}).get(t)
-        ipo = row_get(D, r0, "ipo") if r0 is not None else (nq["ipo"] if is_recent_ipo(nq, Y) else None)
+        ipo = row_get(D, r0, "ipo") if r0 is not None else (((ch or {}).get("first") or nq["ipo"]) if is_recent_ipo(nq, Y) else None)
         if (ch is None or not ch.get("last") or ch["last"] < alive_cut) and Y == dt.date.today().year:
             print("移除（查不到最近股價，可能已下市或被併購）:", t); continue
         mcap = mcap_at(ch, shares, Y, nq["mc"] if nq else None)
@@ -452,8 +472,12 @@ def add_new_listings(D, NQ, skip=None):
     for s in sorted(candidates(NQ, have)):
         x = NQ[s]
         if not (x["ipo"].isdigit() and int(x["ipo"]) >= yr - 1 and x["mc"] >= NEW_MIN): continue
+        try: ch = fetch_chart(s, yr - 1)                 # 上市日和目前股價
+        except Exception: ch = None
+        time.sleep(SLEEP)
         row = {c: None for c in D["cols"]}
-        row.update(c=s, n=clean_name(x["n"]), i=ind_zh(x["ind"]), mcap=round(x["mc"] / 1e9, 1), f="---", ipo=x["ipo"])
+        row.update(c=s, n=clean_name(x["n"]), i=ind_zh(x["ind"]), mcap=round(x["mc"] / 1e9, 1), f="---",
+                   ipo=(ch or {}).get("first") or x["ipo"], p=round(ch["p"], 2) if ch and ch.get("p") else None)
         D["rows"].append(to_row(D, row)); added.append(s)
     if added:
         D["meta"]["n"] = len(D["rows"]); D["meta"]["n_new"] = (D["meta"].get("n_new") or 0) + len(added)
@@ -515,6 +539,7 @@ def main():
     use_state = bool(st) and st["meta"]["screen_date"] >= docs["meta"]["screen_date"]
     D = st if use_state else docs
     FS = load(sp_f, {})
+    FIN = (load(os.path.join(a.state, "us_fin.json"), {}) or {}).get("fin") or load(os.path.join(a.site, "us", "fin.json"), {})
     if "seed" not in FS: FS["seed"] = seed_from_index(docs)
     today = dt.date.today()
     target = today.year if today >= dt.date(today.year, 5, 1) else today.year - 1
@@ -534,7 +559,7 @@ def main():
         Y = int(docs["meta"]["screen_date"][:4])
         try: NQ = fetch_nasdaq()
         except Exception as e: print("Nasdaq 清單抓不到：", repr(e)[:150]); NQ = None
-        new, info = screen(Y, docs, FS, NQ, limit=a.limit or None)
+        new, info = screen(Y, docs, FS, NQ, limit=a.limit or None, FIN=FIN)
         compare(docs, new, info, FS)
         return 0
 
@@ -542,12 +567,12 @@ def main():
     if mode == "force" or int(D["meta"]["screen_date"][:4]) < target:
         Y = target if mode != "force" else max(target, int(D["meta"]["screen_date"][:4]))
         print(f"美股換股：{D['meta']['screen_date']} → {Y}-04-30")
-        new, _ = screen(Y, D, FS, fetch_nasdaq())
+        new, _ = screen(Y, D, FS, fetch_nasdaq(), FIN=FIN)
         prev = D if int(D["meta"]["screen_date"][:4]) < Y else None
         update_backtest(new, prev)
         D, changed = new, True
     else:
-        if refresh_fund(FS, [r[0] for r in D["rows"]]):
+        if refresh_fund(FS, [r[0] for r in D["rows"]], FIN=FIN):
             try:
                 if add_new_listings(D, fetch_nasdaq(), FS.get("skip")): changed = True
             except Exception as e:
