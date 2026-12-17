@@ -17,6 +17,10 @@ on:
         description: "強制重抓全部財報(約需 2~3 小時)"
         type: boolean
         default: false
+      us_screen:
+        description: "美股換股：auto＝每年 5 月初自動換股；compare＝試算並和現有名單對照(不改網站)；force＝立刻重新換股"
+        required: false
+        default: "auto"
 
 permissions:
   contents: write      # 把計算狀態存到 data 分支
@@ -68,6 +72,11 @@ jobs:
           mkdir -p site
           cp -r docs/. site/
           ls site site/data | head -20
+
+      - name: 美股換股（每年 4 月底資料，5 月初自動跑；失敗就沿用上次，不影響台股）
+        env:
+          US_SCREEN: ${{ inputs.us_screen }}
+        run: python -m crawler.us_screen --site site --state state --mode "${US_SCREEN:-auto}" || echo "美股換股失敗，沿用上次"
 
       - name: 更新美股收盤價（失敗就沿用上次，不影響台股）
         run: python -m crawler.us_prices site/us/index.json || echo "美股股價更新失敗，沿用上次"
