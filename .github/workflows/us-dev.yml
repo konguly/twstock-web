@@ -22,6 +22,20 @@ jobs:
         run: |
           MODE=$(cat .dev_mode 2>/dev/null || echo probe)
           python -m crawler.us_screen --site site --state state --mode $MODE
+          python - <<'PY'
+          import json
+          a=json.load(open("docs/us/index.json")); b=json.load(open("site/us/index.json"))
+          print("meta before", {k:v for k,v in a["meta"].items() if k!="config"})
+          print("meta after ", {k:v for k,v in b["meta"].items() if k!="config"})
+          old={r[0] for r in a["rows"]}
+          for r in b["rows"]:
+              if r[0] not in old: print("new row", dict(zip(b["cols"], r)))
+          ch=sum(1 for r in b["rows"] if r[0] in old and r!=next(x for x in a["rows"] if x[0]==r[0]))
+          print("changed existing rows", ch)
+          for f in ("state/us_fund.json","state/us_index.json"):
+              try: j=json.load(open(f)); print(f, "keys", list(j)[:5], "f-count", len(j.get("f",{})) if isinstance(j,dict) else "")
+              except Exception as e: print(f, e)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: out
