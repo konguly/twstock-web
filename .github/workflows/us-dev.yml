@@ -1,0 +1,31 @@
+name: 美股換股開發測試（只在開發分支，不發布）
+on:
+  push:
+    branches: [claude/us-auto-screen]
+permissions:
+  contents: read
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 取回狀態（唯讀）
+        run: |
+          git clone --depth 1 --branch data "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" state && rm -rf state/.git
+          mkdir -p site && cp -r docs/. site/
+      - name: 測試
+        run: |
+          MODE=$(cat .dev_mode 2>/dev/null || echo probe)
+          python -m crawler.us_screen --site site --state state --mode $MODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out
+          path: |
+            site/us/index.json
+            dev_out/
+          if-no-files-found: ignore
