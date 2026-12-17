@@ -475,6 +475,7 @@ def add_new_listings(D, NQ, skip=None):
         try: ch = fetch_chart(s, yr - 1)                 # 上市日和目前股價
         except Exception: ch = None
         time.sleep(SLEEP)
+        if ch and ch.get("first") and ch["first"][:4] < str(yr - 1): continue   # 早就上市（例如轉板），不算新上市
         row = {c: None for c in D["cols"]}
         row.update(c=s, n=clean_name(x["n"]), i=ind_zh(x["ind"]), mcap=round(x["mc"] / 1e9, 1), f="---",
                    ipo=(ch or {}).get("first") or x["ipo"], p=round(ch["p"], 2) if ch and ch.get("p") else None)
@@ -549,6 +550,7 @@ def main():
         NQ = fetch_nasdaq(); Y = int(docs["meta"]["screen_date"][:4])
         for t in mode[6:].split(","):
             new, shares = fetch_fund(t, Y - 8, shares=True); ch = fetch_chart(t, Y - 1)
+            if ch: print(t, "monthly", sorted(ch["m"].items())[-10:], "last", ch["last"])
             print(t, "Nasdaq", NQ.get(t), "\n  shares", shares[-6:] if shares else None,
                   "\n  apr", ch["m"].get(f"{Y}-04") if ch else None, "now", ch and ch["p"], "splits", ch and ch["sp"],
                   "\n  fund", {k: new[k] for k in sorted(new)[-3:]},
