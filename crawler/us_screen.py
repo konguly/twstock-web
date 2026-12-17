@@ -513,6 +513,16 @@ def main():
     target = today.year if today >= dt.date(today.year, 5, 1) else today.year - 1
     mode = a.mode or "auto"
 
+    if mode.startswith("probe:"):                 # 開發用：印出幾檔的原始資料
+        NQ = fetch_nasdaq(); Y = int(docs["meta"]["screen_date"][:4])
+        for t in mode[6:].split(","):
+            new, shares = fetch_fund(t, Y - 8, shares=True); ch = fetch_chart(t, Y - 1)
+            print(t, "Nasdaq", NQ.get(t), "\n  shares", shares[-6:] if shares else None,
+                  "\n  apr", ch["m"].get(f"{Y}-04") if ch else None, "now", ch and ch["p"], "splits", ch and ch["sp"],
+                  "\n  fund", {k: new[k] for k in sorted(new)[-3:]},
+                  "\n  mcap", mcap_at(ch, shares, Y, (NQ.get(t) or {}).get("mc")))
+        return 0
+
     if mode == "compare":
         Y = int(docs["meta"]["screen_date"][:4])
         try: NQ = fetch_nasdaq()
