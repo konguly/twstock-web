@@ -19,11 +19,11 @@
   }
   // 最近一個交易日（今年持有中的報酬）
   for (let k = 1; k <= 7; k++) { const d = new Date(NOW - k * 864e5); const o = await closes(ymd(d)); if (o) { out.px[ymd(d)] = o; TLOG.push('latest ' + ymd(d)); break; } }
-  // 除權息：民國 103/05 以前的資料欄位不固定，配發金額用「除權息前收盤價 − 參考價」
+  // 除權息：配發金額一律用「除權息前收盤價 − 參考價」
   for (let Y = FIRST - 1; Y <= NOW.getFullYear(); Y++) {
     const s = `${Y}0501`, e = `${Y + 1}0430`;
     const j = await (await fetch(`/rwd/zh/exRight/TWT49U?startDate=${s}&endDate=${e}&response=json`)).json(); await sleep(3000);
-    (j.data || []).forEach(r => { const old = Y < 2014; const v = old ? Math.round((num(r[3]) - num(r[4])) * 1e6) / 1e6 : (num(r[7]) || 0);
+    (j.data || []).forEach(r => { const v = Math.round((num(r[3]) - num(r[4])) * 1e6) / 1e6 || 0;   // 不可用 r[7]：那是漲停價
       out.ex.push([r[0], r[1], r[2], r[3], r[4], v]); });
     TLOG.push('ex' + Y + ':' + (j.data || []).length);
     if (Y >= 2011) {   // 減資資料從 2011 年起

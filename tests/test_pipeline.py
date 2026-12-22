@@ -74,12 +74,12 @@ class TestPipeline(unittest.TestCase):
                 self.assertEqual(idx["meta"]["n_stocks"], 1)
                 s = idx["stocks"][0]
                 self.assertEqual((s["c"], s["f"]), ("1707", s["f"]))
-                self.assertEqual(len(s["f"]), 5)
+                self.assertEqual(len(s["f"]), 4)
                 self.assertEqual(s["p"], 81.8)
                 self.assertAlmostEqual(s["rm"], 15.6)
                 det = rj(os.path.join(out, "stocks", "1707.json"))
                 self.assertIn("step=1&colorchg=1&co_id=1707&year=", det["links"]["report"])
-                self.assertEqual(len(det["checks"]), 5)
+                self.assertEqual(len(det["checks"]), 4)
                 st0 = rj(os.path.join(state, "facts", "1707.json"))
                 self.assertEqual(st0["fr_v"], 6)
                 # 查無資料的股票應被標記，而不是當成失敗

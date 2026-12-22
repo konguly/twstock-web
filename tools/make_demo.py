@@ -11,7 +11,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
-from crawler import build, scoring            # noqa: E402
+from crawler import build, scoring, tw_pick            # noqa: E402
 from test_scoring import load_facts           # noqa: E402
 
 OUT = os.path.join(ROOT, "docs", "demo")
@@ -34,8 +34,8 @@ def variant(code, name, industry, price=None, yld=None, rev_up=False, fin=False)
 
 demo = [
     base,
-    variant("9001", "示範・五項通過A", "電子零組件業", price=78, yld=5.2, rev_up=True),
-    variant("9002", "示範・五項通過B", "食品工業", price=95, yld=4.4, rev_up=True),
+    variant("9001", "示範・四項通過A", "電子零組件業", price=78, yld=5.2, rev_up=True),
+    variant("9002", "示範・四項通過B", "食品工業", price=95, yld=4.4, rev_up=True),
     variant("9003", "示範・太貴", "半導體業", price=180, yld=2.1, rev_up=True),
     variant("9004", "示範・殖利率不足", "生技醫療業", price=90, yld=3.0, rev_up=True),
 ]
@@ -50,12 +50,17 @@ for f in demo:
     a["fund_at"] = a["px_at"] = now
     a["fund_q"] = f["frQ"]["per"][0]
     build.save_json(os.path.join(OUT, "stocks", f["code"] + ".json"), a)
+    v = {c["key"]: c["v"] for c in a["checks"]}
+    pick = {"year": today.year, "date": f"{today.year}-04-30", "rows": {f["code"]: [a["price"], v["roe"], v["pb"], v["yld"], v["rev"]]}}
+    pk = a["pick"] = tw_pick.judge(pick, f["code"], f["is_fin"], scoring.DEFAULT_CFG)
+    build.save_json(os.path.join(OUT, "stocks", f["code"] + ".json"), a)
     s = scoring.summary(a)
+    s.update({"p0": pk["p0"], "f": pk["f"], "k": pk["k"], "ok": pk["ok"]})
     s["hl"] = a["hl"]
     rows.append(s)
 rows.sort(key=scoring.sort_key)
-meta = {"updated_at": now, "n_stocks": len(rows), "n_universe": len(rows), "n_pick": sum(1 for s in rows if s["ok"]),
+meta = {"updated_at": now, "screen_date": f"{today.year}-04-30", "n_stocks": len(rows), "n_universe": len(rows), "n_pick": sum(1 for s in rows if s["ok"]),
         "config": {k: scoring.DEFAULT_CFG[k] for k in ("roe_min", "roe_years", "pb_max", "yield_min",
-                                                        "rev_growth_min", "debt_max")}}
+                                                        "rev_growth_min")}}
 build.save_json(os.path.join(OUT, "index.json"), {"meta": meta, "stocks": rows})
 print("示範資料：", len(rows), "檔 →", OUT)

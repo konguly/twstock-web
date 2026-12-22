@@ -1,5 +1,5 @@
 /* 存股雷達：純靜態網頁(無外部套件)。資料來自 data/index.json 與 data/stocks/<代號>.json
-   選股法：近5年ROE每年≥5%、PB≤1.5、殖利率≥4%、近四季營收沒衰退、負債比≤50%，五項全過才入選。 */
+   選股法：近5年ROE每年≥5%、PB≤1.2、殖利率≥4%、營收成長≥-10%，四項全過才入選；名單每年 4/30 選一次就固定。 */
 (function () {
   "use strict";
   var app = document.getElementById("app");
@@ -7,7 +7,7 @@
   var INDEX = null, IS_DEMO = false, CFG = {};
   var state = { tab: "pick", q: "", ind: "", sort: "group", shown: 60 };
   var PAGE = 60;
-  var NAMES = ["ROE", "PB", "殖利率", "營收", "負債"];
+  var NAMES = ["ROE", "PB", "殖利率", "營收"];
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -32,9 +32,9 @@
     return d.toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
   }
   function flagsHtml(f) {
-    f = f || "-----";
-    var h = '<span class="sq" title="ROE / PB / 殖利率 / 營收 / 負債">';
-    for (var i = 0; i < 5; i++) {
+    f = f || "----";
+    var h = '<span class="sq" title="ROE / PB / 殖利率 / 營收">';
+    for (var i = 0; i < 4; i++) {
       var c = f.charAt(i);
       h += '<i class="' + (c === "1" ? "good" : c === "0" ? "bad" : "") + '">' + NAMES[i].charAt(0) + "</i>";
     }
@@ -42,8 +42,12 @@
   }
   function cond() {
     return "ROE ≥ " + CFG.roe_min + "%（近" + CFG.roe_years + "年每年）、PB ≤ " + CFG.pb_max + "、殖利率 ≥ " + CFG.yield_min +
-      "%、近四季營收成長 ≥ " + CFG.rev_growth_min + "%、負債比 ≤ " + CFG.debt_max + "%";
+      "%、營收成長 ≥ " + CFG.rev_growth_min + "%";
   }
+
+  function sdate() { return String(INDEX.meta.screen_date || "").replace(/-/g, "/"); }
+  function chg(p, p0) { return isNum(p) && isNum(p0) && p0 > 0 ? (p / p0 - 1) * 100 : null; }
+  function pct(v) { return isNum(v) ? (v > 0 ? "+" : "") + fmt(v, 1, "%") : "—"; }
 
   /* ---------- 載入 ---------- */
   function load() {
@@ -52,10 +56,10 @@
       return fetchJson("demo/index.json");
     }).then(function (j) {
       INDEX = j;
-      CFG = j.meta.config || { roe_min: 5, roe_years: 5, pb_max: 1.5, yield_min: 4, rev_growth_min: 0, debt_max: 50 };
+      CFG = j.meta.config || { roe_min: 5, roe_years: 5, pb_max: 1.2, yield_min: 4, rev_growth_min: -10 };
       var m = j.meta;
-      updatedEl.textContent = (IS_DEMO ? "示範資料 · " : "") + "更新於 " + tz(m.updated_at) + " · 入選 " +
-        INDEX.stocks.filter(function (s) { return s.ok; }).length + " / " + m.n_stocks + " 檔";
+      updatedEl.textContent = (IS_DEMO ? "示範資料 · " : "") + sdate() + " 換股名單 · 入選 " +
+        INDEX.stocks.filter(function (s) { return s.ok; }).length + " / " + m.n_stocks + " 檔 · 股價更新 " + tz(m.updated_at);
     });
   }
 
@@ -90,10 +94,10 @@
   function card(s) {
     var chips = [
       ["ROE5年最低", fmt(s.rm, 1, "%")], ["PB", fmt(s.pb, 2)], ["殖利率", fmt(s.y, 1, "%")],
-      ["營收成長", fmt(s.rg, 1, "%")], ["負債比", fmt(s.db, 0, "%")]
+      ["營收成長", fmt(s.rg, 1, "%")], ["4/30 至今", pct(chg(s.p, s.p0))]
     ].map(function (x) { return '<span class="chip">' + x[0] + " " + x[1] + "</span>"; }).join("");
     var tag = s.fin ? '<span class="chip">金融股不適用</span>' :
-      s.ok ? '<span class="chip good">五項通過</span>' : '<span class="chip">' + (s.k || 0) + "/5</span>";
+      s.ok ? '<span class="chip good">四項通過</span>' : '<span class="chip">' + (s.f === "----" ? "未評估" : (s.k || 0) + "/4") + "</span>";
     return '<a class="card" href="#/s/' + esc(s.c) + '">' +
       '<div class="row"><div><span class="name">' + esc(s.n) + '</span><span class="code">' + esc(s.c) + "</span></div>" +
       '<div class="price">' + fmt(s.p, 2) + "</div></div>" +
@@ -108,7 +112,7 @@
     var list = filtered();
     var html = "";
     if (!list.length) {
-      html = '<div class="empty">' + (state.tab === "pick" ? "目前沒有股票五項全部通過。" : "找不到符合的股票。") + "</div>";
+      html = '<div class="empty">' + (state.tab === "pick" ? "目前沒有股票四項全部通過。" : "找不到符合的股票。") + "</div>";
     } else if (grouped()) {
       var cur = null, cnt = {};
       list.forEach(function (s) { cnt[s.i] = (cnt[s.i] || 0) + 1; });
@@ -139,8 +143,8 @@
       '<button class="tab" data-tab="all" aria-selected="' + (state.tab === "all") + '">全部股票</button></div>' +
       '<div class="controls"><input id="q" type="search" placeholder="搜尋代號或名稱" value="' + esc(state.q) + '">' +
       '<select id="ind">' + indOpts + '</select><select id="sort">' + sorts + "</select></div>" +
-      '<p class="hint">' + (state.tab === "pick" ? "五項全部通過才入選：" + esc(cond()) + "。方塊依序為 ROE／PB／殖利率／營收／負債，綠＝通過、紅＝未過。"
-        : "所有上市櫃股票；點進去看五項條件的明細。") + "</p>" +
+      '<p class="hint">' + (state.tab === "pick" ? "四項全部通過才入選：" + esc(cond()) + "。名單用 " + sdate() + " 的數字選出，到隔年 4 月底都不變。方塊依序為 ROE／PB／殖利率／營收，綠＝通過、紅＝未過。"
+        : "所有上市櫃股票，數字為 " + sdate() + " 選股時的數字；點進去可看目前的數字。") + "</p>" +
       '<div id="results"></div>';
     fillResults();
     Array.prototype.forEach.call(app.querySelectorAll(".tab"), function (b) {
@@ -223,25 +227,26 @@
   function renderStock(code) {
     app.innerHTML = '<div class="empty">載入中…</div>';
     fetchJson((IS_DEMO ? "demo" : "data") + "/stocks/" + encodeURIComponent(code) + ".json").then(function (a) {
-      var cls = a.ok ? "good" : a.ok === false ? "bad" : "na";
+      var k = a.pick || { f: "----" }, cls = k.ok ? "good" : k.ok === false ? "bad" : "na";
       var html = '<a class="back" href="#/">‹ 回清單</a>' +
         '<section class="sec"><div class="row"><div><span class="name">' + esc(a.name) + '</span><span class="code">' + esc(a.code) +
         " · " + esc(a.market || "") + " · " + esc(a.industry || "") + '</span></div><div class="price">' + fmt(a.price, 2) + "</div></div>" +
-        '<div class="big ' + cls + '" style="margin-top:8px">' + esc(a.verdict) + "</div>" +
-        (a.hl ? '<p class="note">' + esc(a.hl) + "</p>" : "") + "</section>";
+        '<div class="big ' + cls + '" style="margin-top:8px">' + esc(k.verdict || a.verdict) + "</div>" +
+        (a.hl ? '<p class="note">' + esc(a.hl) + "</p>" : "") +
+        (isNum(k.p0) ? '<p class="note">4/30 收盤 ' + fmt(k.p0, 2) + "，至今漲跌 " + pct(chg(a.price, k.p0)) + "（不含股利）</p>" : "") + "</section>";
 
-      html += '<section class="sec"><h2>五項選股條件</h2>';
-      (a.checks || []).forEach(function (c) {
-        var mk = c.ok === true ? '<span class="ok-mk">✔</span>' : c.ok === false ? '<span class="no-mk">✘</span>' : '<span class="na-mk">—</span>';
-        var v = c.key === "pb" ? fmt(c.v, 2, " 倍") : c.key === "debt" ? fmt(c.v, 1, "%") : fmt(c.v, 1, "%");
+      html += '<section class="sec"><h2>四項選股條件（' + esc(String(k.date || "").replace(/-/g, "/")) + "）</h2>";
+      (a.checks || []).forEach(function (c, i) {
+        var g = (k.f || "----").charAt(i);
+        var mk = g === "1" ? '<span class="ok-mk">✔</span>' : g === "0" ? '<span class="no-mk">✘</span>' : '<span class="na-mk">—</span>';
+        var u = c.key === "pb" ? " 倍" : "%", d = c.key === "pb" ? 2 : 1;
         var sub = c.key === "pb" ? "現價 ÷ 每股淨值 " + fmt(a.bv, 2) + "（" + esc(a.bv_per || "") + "）" :
-          c.key === "yld" ? (a.yld_src || "") :
-          c.key === "rev" ? "近四季 ÷ 前四季營收" + (a.rev_q && a.rev_q.length ? "（至 " + esc(a.rev_q[0]) + "）" : "") :
-          c.key === "debt" ? "負債 ÷ 資產（" + esc(a.debt_per || "") + "）" : "近 " + a.cfg.roe_years + " 個年度的最低值";
-        html += '<div class="ind"><div class="mk">' + mk + '</div><div class="t">' + esc(c.t) + '</div><div class="v">' + v + "</div>" +
-          '<div class="s">' + esc(c.label) + "：" + esc(sub) + '</div><div class="std">標準 ' + esc(c.op) + " " + c.th + esc(c.u) + "</div></div>";
+          c.key === "yld" ? esc(a.yld_src || "") :
+          c.key === "rev" ? "近四季 ÷ 前四季" + (a.rev_q && a.rev_q.length ? "（至 " + esc(a.rev_q[0]) + "）" : "") : "近 " + a.cfg.roe_years + " 個年度最低";
+        html += '<div class="ind"><div class="mk">' + mk + '</div><div class="t">' + esc(c.t) + '</div><div class="v">' + fmt(k[c.key], d, u) + "</div>" +
+          '<div class="s">' + esc(c.label) + "；目前 " + fmt(c.v, d, u) + "，" + sub + '</div><div class="std">標準 ' + esc(c.op) + " " + c.th + esc(c.u) + "</div></div>";
       });
-      html += "</section>";
+      html += '<p class="note">粗體是 4/30 選股時的數字，決定今年有沒有入選；「目前」只供參考，不影響名單。負債比 ' + fmt(a.debt, 1, "%") + "（" + esc(a.debt_per || "—") + "），只供參考。</p></section>";
 
       if (a.roe_hist && a.roe_hist.length) {
         html += '<section class="sec"><h2>年度 ROE（稅後，%）</h2><div class="scroll"><table><tr><th>年度</th>' +
@@ -275,35 +280,37 @@
 
   /* ---------- 說明頁 ---------- */
   function renderAbout() {
+    var T3 = [28.3, 47.5, 17.5, -22.3, 66.4, 13.9, -6.6, 19.1, 23.6, 6.5, -6.9, 23.5, 13.2, 6.7, 3.9, 61.1, 1.6, 14.3, 41.9, -5.6, 26.7];
+    var E5 = [29.2, 7.7, 16.4, -30.1, 32.5, 17.7, -12.9, 12.3, 10.7, 20.0, -11.1, 25.4, 11.0, 7.6, 7.5, 69.2, -6.2, -5.3, 40.0, 8.6, 119.3];
+    var rows = T3.map(function (v, i) { return "<tr><td>" + (2005 + i) + "</td><td>" + pct(v) + "</td><td>" + pct(E5[i]) + "</td></tr>"; }).join("");
     app.innerHTML = '<a class="back" href="#/">‹ 回清單</a><section class="sec about"><h2>選股方法</h2>' +
-      "<p>五項條件全部通過，才列入「各產業優等生」：</p><ol>" +
+      "<p>四項條件全部通過，才列入「各產業優等生」：</p><ol>" +
       "<li><b>近 " + CFG.roe_years + " 年 ROE 每年都 ≥ " + CFG.roe_min + "%</b>：每年都有基本獲利，沒有爛掉的年度。</li>" +
-      "<li><b>股價淨值比 PB ≤ " + CFG.pb_max + "</b>：買得便宜（現價 ÷ 最新一季每股淨值）。</li>" +
-      "<li><b>現金殖利率 ≥ " + CFG.yield_min + "%</b>：真的有發錢。</li>" +
-      "<li><b>近四季營收沒有衰退</b>（對前四季成長 ≥ " + CFG.rev_growth_min + "%）。</li>" +
-      "<li><b>負債比 ≤ " + CFG.debt_max + "%</b>。</li></ol>" +
-      "<h3>回測結果（2015～2025 年，每年 4 月底換股，等權重，已扣手續費與證交稅）</h3><ul>" +
-      "<li>年化報酬 17.2%；全部上市櫃平均 15.0%；0050 19.6%（2025 年 AI 行情大漲 119%）。</li>" +
-      "<li>2015～2024 年：年化 16.6%，0050 為 12.6%。</li>" +
-      "<li>最差一年 −1.2%（0050 有 3 年虧損，最差 −11%）；選中的股票平均約 1/3 會虧錢（全市場約一半）。</li>" +
-      "<li>條件用 2015～2019 年找出，再用 2020～2025 年沒看過的資料驗證，效果一樣成立。</li></ul>" +
-      "<h3>換股時機（回測比較：2015/4～2026/4，同一套資料，已扣交易成本）</h3><ul>" +
-      "<li><b>每年 4 月底換股一次：年化 15.5%</b>，最差一年 −6.5%，每年換手約 80%。</li>" +
-      "<li>每季財報後就換：年化 10.3%，最差一年 −11.8%，每年換手約 190%。</li>" +
-      "<li>每季財報後換，但只在 ROE、營收、負債變差才賣：年化 13.6%。</li>" +
-      "<li>每季換比較差：交易成本加倍，而且股價一漲，PB 和殖利率就不合格，會太早賣掉正在上漲的股票。</li>" +
-      "<li>這組比較用實際每股淨值與季報數字重算，比上面的 17.2% 保守。</li></ul>" +
-      "<h3>使用方式（一年只動一次）</h3><ol>" +
-      "<li>每年 4 月底看一次名單。</li>" +
-      "<li>名單上有、手上沒有的，買進。</li>" +
-      "<li>手上有、名單上已經沒有的（不管哪一項變紅），賣掉。</li>" +
+      "<li><b>股價淨值比 PB ≤ " + CFG.pb_max + "</b>：買得便宜，這是回測中最有效的條件。</li>" +
+      "<li><b>殖利率 ≥ " + CFG.yield_min + "%</b>：真的有發錢（2026 年名單用過去一年除權息金額計算，含股票股利）。</li>" +
+      "<li><b>營收成長 ≥ " + CFG.rev_growth_min + "%</b>：全年營收沒有大幅衰退。</li></ol>" +
+      "<h3>使用方式（分 3 份，每份抱 3 年）</h3><ol>" +
+      "<li>第一次：把錢分成 3 份，3 份都買當年 4/30 的名單，每檔金額一樣。</li>" +
+      "<li>之後每年 4 月底只換其中 1 份：賣掉那一份，改買新名單。另外 2 份不動。</li>" +
+      "<li>輪流換，3 年輪完一圈。之後每份都是抱滿 3 年才換。</li>" +
       "<li>其他時間只看，不買也不賣。</li></ol><ul>" +
-      "<li>每季財報公布後（5/15、8/14、11/14、3/31 前後），網站會在一週內自動重新篩選；名單變動僅供參考，不必跟著買賣。</li>" +
+      "<li>名單每年 4/30 選一次就固定，5 月初網站自動換成新名單。股價漲了也不會從名單消失，不用因此賣掉。</li>" +
       "<li>名單不到 10 檔時，回測是把沒買滿的部分留現金。</li>" +
       "<li>金融保險業不適用。</li></ul>" +
-      "<h3>限制</h3><ul><li>在科技股大多頭（例如 2025 年）會落後大盤；這是「穩、少虧」的方法。</li>" +
+      "<h3>回測結果（2005～2025 年，已扣手續費與證交稅）</h3>" +
+      '<div class="scroll"><table><tr><th>做法</th><th>年化</th><th>虧錢比例</th><th>最差一年</th></tr>' +
+      "<tr><td><b>抱 3 年</b></td><td>15.9%</td><td>20%</td><td>−22.3%</td></tr>" +
+      "<tr><td>每年全部換</td><td>16.1%</td><td>30%</td><td>−25.7%</td></tr>" +
+      "<tr><td>0050</td><td>14.3%</td><td>—</td><td>−30.1%</td></tr></table></div><ul>" +
+      "<li>虧錢比例：抱滿期間（3 年或 1 年）後，仍然虧錢的股票占多少。</li>" +
+      "<li>1/5 是長期平均：各年買進的那批，抱 3 年後虧錢的比例從 4% 到 46% 都有。</li>" +
+      "<li>2015～2025 年：本方法年化 15.3%，0050 是 19.6%。科技股大多頭時會落後大盤。</li></ul>" +
+      '<h3>每年報酬（抱 3 年）</h3><div class="scroll"><table><tr><th>4月→隔年4月</th><th>本方法</th><th>0050</th></tr>' + rows + "</table></div>" +
+      "<h3>限制</h3><ul><li>條件是看過全部歷史後挑的，和相近條件的差距可能只是運氣，未來不一定重現。</li>" +
+      "<li>上櫃股從 2009 年才納入；抱股期間下市的股票，以最後查得到的股價計算。</li>" +
+      "<li>名單裡有些股票成交量很小，不容易買賣，下單前請先看成交量。</li>" +
       "<li>殖利率可能因一次性的特別股利偏高，請點進個股確認。</li>" +
-      "<li>資料來自富邦 eBroker 的財報頁面，可能延遲或有誤；僅供自我檢視，非投資建議。</li></ul></section>";
+      "<li>2026 年名單用公開資訊觀測站年報與交易所收盤價選出；股價與其他財報來自富邦 eBroker，可能延遲或有誤。僅供自我檢視，非投資建議。</li></ul></section>";
   }
 
   function route() {

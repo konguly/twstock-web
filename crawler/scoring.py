@@ -1,22 +1,21 @@
-"""選股計算(V6 新版)：五條件基本面篩選。
+"""選股計算：台股四條件基本面篩選。
 
-依 2015~2025 年(11 年)上市櫃回測得到的條件，每次財報更新後重新篩選：
+依 2005~2025 年上市櫃回測得到的條件：
   1. 近 5 年 ROE(稅後)每年都 >= 5%
-  2. 股價淨值比 PB(現價 / 最新一季每股淨值) <= 1.5
-  3. 現金殖利率 >= 4%
-  4. 近四季營收 對 前四季營收 沒有衰退(成長率 >= 0%)
-  5. 負債比率(最新一季) <= 50%
-五項全部通過才列入選股名單。金融保險業不適用(負債結構不同，回測也排除)。
+  2. 股價淨值比 PB <= 1.2
+  3. 殖利率 >= 4%
+  4. 營收成長 >= -10%（沒有大幅衰退）
+正式名單每年 4/30 選一次就固定(見 tw_pick.py)；這裡算的是「目前」的數字，只供參考。
+負債比只顯示、不當條件(回測幾乎沒有作用)。金融保險業不適用。
 """
 import datetime as dt
 
 DEFAULT_CFG = {
     "roe_min": 5.0,          # 近 5 年 ROE 每年最低標準(%)
     "roe_years": 5,
-    "pb_max": 1.5,           # 股價淨值比上限(倍)
+    "pb_max": 1.2,           # 股價淨值比上限(倍)
     "yield_min": 4.0,        # 現金殖利率下限(%)
-    "rev_growth_min": 0.0,   # 近四季營收年增率下限(%)
-    "debt_max": 50.0,        # 負債比率上限(%)
+    "rev_growth_min": -10.0, # 近四季營收年增率下限(%)
     "fund_ttl_days": 7,
     "nodata_ttl_days": 30,
     "request_delay_sec": 0.7,
@@ -26,8 +25,7 @@ CHECKS = [
     ("roe", "近5年ROE每年都夠", "近 5 年 ROE 最低值"),
     ("pb", "股價便宜", "股價淨值比 PB"),
     ("yld", "有穩定發錢", "現金殖利率"),
-    ("rev", "營收沒有衰退", "近四季營收年增率"),
-    ("debt", "負債不高", "負債比率"),
+    ("rev", "營收沒有大幅衰退", "營收年增率"),
 ]
 
 
@@ -74,7 +72,7 @@ def analyze(f, cfg=None, today=None):
         "code": f.get("code"), "name": f.get("name"), "industry": f.get("industry"),
         "market": f.get("market"), "listed": f.get("listed"), "is_fin": bool(f.get("is_fin")),
         "price": price, "price_date": px.get("date"),
-        "cfg": {k: cfg[k] for k in ("roe_min", "roe_years", "pb_max", "yield_min", "rev_growth_min", "debt_max")},
+        "cfg": {k: cfg[k] for k in ("roe_min", "roe_years", "pb_max", "yield_min", "rev_growth_min")},
     }
 
     # 1. 近 5 年 ROE
@@ -108,7 +106,7 @@ def analyze(f, cfg=None, today=None):
         out["rev4"], out["rev4_prev"] = a, b
     out.update({"rev_g": rg, "rev_q": per_iq[:8], "rev_vals": rq[:8]})
 
-    # 5. 負債比率(最新一季；沒有季資料用年度)
+    # 負債比率(只顯示)(最新一季；沒有季資料用年度)
     debt = _num((_get(f, "frQ", "debt") or [None])[0])
     debt_per = per_q[0] if per_q else None
     if debt is None:
@@ -116,9 +114,9 @@ def analyze(f, cfg=None, today=None):
         debt_per = per_a[0] if per_a else None
     out.update({"debt": debt, "debt_per": debt_per})
 
-    vals = {"roe": roe_min, "pb": pb, "yld": yld, "rev": rg, "debt": debt}
+    vals = {"roe": roe_min, "pb": pb, "yld": yld, "rev": rg}
     std = {"roe": ("≥", cfg["roe_min"], "%"), "pb": ("≤", cfg["pb_max"], "倍"), "yld": ("≥", cfg["yield_min"], "%"),
-           "rev": ("≥", cfg["rev_growth_min"], "%"), "debt": ("≤", cfg["debt_max"], "%")}
+           "rev": ("≥", cfg["rev_growth_min"], "%")}
     checks = []
     for key, title, label in CHECKS:
         v = vals[key]
@@ -136,8 +134,8 @@ def analyze(f, cfg=None, today=None):
         out["ok"], out["verdict"] = None, "金融保險業不適用本選股法"
     elif price is None:
         out["ok"], out["verdict"] = None, "沒有股價資料"
-    elif n_pass == 5:
-        out["ok"], out["verdict"] = True, "五項全部通過：列入選股名單"
+    elif n_pass == 4:
+        out["ok"], out["verdict"] = True, "四項全部通過"
     else:
         fails = [c["t"] for c in checks if c["ok"] is False]
         nas = [c["t"] for c in checks if c["ok"] is None]
@@ -183,7 +181,7 @@ def growth(f, years=7):
 
 
 def summary(an):
-    """index.json 每檔的精簡資料。f = 五項結果字串(1 通過 / 0 未過 / - 資料不足)。"""
+    """index.json 每檔的精簡資料。f = 四項結果字串(1 通過 / 0 未過 / - 資料不足)。"""
     flags = "".join("1" if c["ok"] is True else "0" if c["ok"] is False else "-" for c in an["checks"])
     return {
         "c": an["code"], "n": an["name"], "i": an["industry"], "m": an["market"],

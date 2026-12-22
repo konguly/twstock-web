@@ -1,11 +1,10 @@
 {
-  "_說明": "V6 選股條件(對應 財報藏寶圖 V6「決策總覽」與 投資工作籃「各產業優等生」)。修改後，下一次更新就會套用。",
+  "_說明": "台股四條件選股門檻。修改後，下一次更新就會套用。",
   "roe_min": 5,
   "roe_years": 5,
-  "pb_max": 1.5,
+  "pb_max": 1.2,
   "yield_min": 4,
-  "rev_growth_min": 0,
-  "debt_max": 50,
+  "rev_growth_min": -10,
   "fund_ttl_days": 7,
   "nodata_ttl_days": 30,
   "request_delay_sec": 0.7

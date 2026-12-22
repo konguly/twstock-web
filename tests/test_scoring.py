@@ -1,4 +1,4 @@
-"""用「葡萄王 1707」的富邦頁面驗證：頁面解析 + V6 五條件選股計算。
+"""用「葡萄王 1707」的富邦頁面驗證：頁面解析 + 四條件選股計算。
 
 執行：  python -m unittest discover -s tests -v
 """
@@ -54,13 +54,16 @@ class TestScreen(unittest.TestCase):
         self.assertAlmostEqual(c["roe"]["v"], 15.6)
         self.assertAlmostEqual(c["pb"]["v"], 81.8 / 69.11)
         self.assertAlmostEqual(c["rev"]["v"], ((2414 + 2278 + 3002 + 2428) / (2569 + 2252 + 3155 + 2899) - 1) * 100)
-        self.assertAlmostEqual(c["debt"]["v"], 22.65)
+        self.assertAlmostEqual(a["debt"], 22.65)      # 負債比只顯示、不當條件
 
     def test_fail_on_revenue(self):
-        a = self.run_with(price=81.8, yld=5.0)        # 近四季營收衰退 → 不入選
+        f = dict(self.f)
+        f["isQ"] = dict(f["isQ"], rev=[2000] * 4 + [2500] * 4)   # 營收少 20% → 不通過
+        f["px"] = dict(f["px"], price=81.8, yield_pct=5.0)
+        a = scoring.analyze(f, today=TODAY)
         self.assertFalse(a["ok"])
-        self.assertIn("營收沒有衰退", a["verdict"])
-        self.assertEqual(scoring.summary(a)["f"], "11101")
+        self.assertIn("營收沒有大幅衰退", a["verdict"])
+        self.assertEqual(scoring.summary(a)["f"], "1110")
 
     def test_pass_all(self):
         f = dict(self.f)
@@ -68,7 +71,7 @@ class TestScreen(unittest.TestCase):
         f["px"] = dict(f["px"], price=80.0, yield_pct=4.5)
         a = scoring.analyze(f, today=TODAY)
         self.assertTrue(a["ok"])
-        self.assertEqual(a["n_pass"], 5)
+        self.assertEqual(a["n_pass"], 4)
 
     def test_expensive(self):
         a = self.run_with(price=200, yld=5.0)
@@ -77,7 +80,7 @@ class TestScreen(unittest.TestCase):
     def test_missing_and_fin(self):
         a = scoring.analyze({"code": "0000", "name": "空", "industry": "", "px": {}}, today=TODAY)
         self.assertIsNone(a["ok"])
-        self.assertEqual(scoring.summary(a)["f"], "-----")
+        self.assertEqual(scoring.summary(a)["f"], "----")
         f = dict(self.f, is_fin=True)
         self.assertIsNone(scoring.analyze(f, today=TODAY)["ok"])
 

@@ -13,7 +13,7 @@ import sys
 import time
 from zoneinfo import ZoneInfo
 
-from . import fubon, scoring, twse
+from . import fubon, scoring, tw_pick, twse
 
 TZ = ZoneInfo("Asia/Taipei")
 PRICE_FRESH_H = 16          # 股價超過這麼多小時才重抓
@@ -261,6 +261,7 @@ def main(argv=None):
 
     # ---------- 4. 計算與輸出 ----------
     today = now().date()
+    pick = tw_pick.get_pick(a.state, facts, today, load_json, save_json, test=bool(a.codes))
     rows, n_stale = [], 0
     for c, r in info.items():
         f = facts.get(c)
@@ -270,6 +271,7 @@ def main(argv=None):
         f.update({"name": r["name"], "industry": r["industry"], "market": r["market"], "listed": r["listed"],
                   "is_fin": r["industry"] == "金融保險業"})
         an = scoring.analyze(f, cfg, today)
+        pk = an["pick"] = tw_pick.judge(pick, c, f["is_fin"], cfg)     # 固定名單(每年 4/30)
         if age_hours(f.get("fund_at")) > 24 * 14:
             n_stale += 1
         ref = refs.get(c, {})
@@ -280,6 +282,9 @@ def main(argv=None):
         an["fund_at"], an["px_at"] = f.get("fund_at"), f.get("px_at")
         save_json(os.path.join(a.out, "stocks", c + ".json"), an)
         s = scoring.summary(an)
+        # 清單顯示 4/30 選股時的數字，名單才不會因為股價漲跌天天變
+        s.update({"rm": pk.get("roe"), "pb": pk.get("pb"), "y": pk.get("yld"), "rg": pk.get("rev"),
+                  "p0": pk.get("p0"), "f": pk["f"], "k": pk["k"], "ok": pk["ok"]})
         s["hl"] = an["hl"]
         rows.append(s)
     rows.sort(key=scoring.sort_key)
@@ -291,9 +296,9 @@ def main(argv=None):
             "n_price_updated": n_price, "n_fund_updated": n_fund, "n_nodata": n_nodata,
             "failures": failures[:60], "requests_ok": fx.n_ok, "requests_fail": fx.n_fail,
             "minutes": round((time.time() - t0) / 60, 1),
-            "n_pick": sum(1 for s in rows if s["ok"]),
+            "n_pick": sum(1 for s in rows if s["ok"]), "screen_date": pick["date"],
             "config": {k: cfg.get(k) for k in ("roe_min", "roe_years", "pb_max", "yield_min",
-                                               "rev_growth_min", "debt_max")}}
+                                               "rev_growth_min")}}
     save_json(os.path.join(a.out, "index.json"), {"meta": meta, "stocks": rows})
     print(f"輸出完成：{len(rows)} 檔 → {a.out}")
 
@@ -305,7 +310,7 @@ def main(argv=None):
                  "|---|---|---|---|---|---|---|---|---|---|"]
         for s in rows:
             lines.append(f"| {s['c']} | {s['n']} | {s['p']} | {r1(s['rm'])} | {r1(s['pb'])} | {r1(s['y'])} | "
-                         f"{r1(s['rg'])} | {r1(s['db'])} | {s['k']}/5 | {'入選' if s['ok'] else '—'} |")
+                         f"{r1(s['rg'])} | {r1(s['db'])} | {s['k']}/4 | {'入選' if s['ok'] else '—'} |")
         txt = "\n".join(lines)
         print(txt)
         sm = os.environ.get("GITHUB_STEP_SUMMARY")
