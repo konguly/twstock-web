@@ -56,6 +56,18 @@ jobs:
           else
             mkdir -p state
           fi
+          # 選股名單、4 月底收盤價、美股歷年財報是重抓不回來的資料：data 分支裡沒有時，從備份分支補回
+          if git ls-remote --exit-code --heads origin state-backup >/dev/null 2>&1; then
+            if git clone -q --depth 1 --branch state-backup "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" backup; then
+              for f in tw_pick.json tw_apr.json us_fund.json us_fin.json us_index.json; do
+                if [ ! -s "state/$f" ] && [ -s "backup/$f" ]; then
+                  cp "backup/$f" "state/$f"
+                  echo "從備份補回 $f"
+                fi
+              done
+            fi
+            rm -rf backup
+          fi
 
       - name: 更新股價與財報、計算
         env:
@@ -94,6 +106,42 @@ jobs:
           git add -A
           git commit -q -m "state $(date -u +%FT%TZ)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+
+      - name: 備份重抓不回來的資料(state-backup 分支，保留歷史，不覆蓋)
+        if: ${{ inputs.codes == '' }}
+        continue-on-error: true      # 備份失敗不影響網站更新
+        run: |
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin state-backup >/dev/null 2>&1; then
+            git clone -q --depth 1 --branch state-backup "$URL" bk
+          else
+            mkdir bk
+            git -C bk init -q -b state-backup
+          fi
+          for f in tw_pick.json tw_apr.json us_fund.json us_fin.json us_index.json; do
+            if [ -s "state/$f" ]; then cp "state/$f" "bk/$f"; fi
+          done
+          # 每年的名單另外留一份，之後不再改
+          mkdir -p bk/yearly
+          if [ -s state/tw_pick.json ]; then
+            Y=$(python -c "import json; print(json.load(open('state/tw_pick.json'))['year'])")
+            if [ ! -e "bk/yearly/tw_pick_$Y.json" ]; then cp state/tw_pick.json "bk/yearly/tw_pick_$Y.json"; fi
+          fi
+          if [ -s state/us_index.json ]; then
+            Y=$(python -c "import json; print(str(json.load(open('state/us_index.json'))['meta']['screen_date'])[:4])")
+            if [ ! -e "bk/yearly/us_index_$Y.json" ]; then cp state/us_index.json "bk/yearly/us_index_$Y.json"; fi
+          fi
+          cd bk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "備份沒有變動"
+          else
+            git commit -q -m "backup $(date -u +%FT%TZ)"
+            git push -q "$URL" state-backup
+            echo "已備份：$(git show --name-only --format= HEAD | tr '\n' ' ')"
+          fi
 
       - uses: actions/configure-pages@v5
         if: ${{ inputs.codes == '' || inputs.deploy }}
