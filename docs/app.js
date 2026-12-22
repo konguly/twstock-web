@@ -48,6 +48,8 @@
   function sdate() { return String(INDEX.meta.screen_date || "").replace(/-/g, "/"); }
   function chg(p, p0) { return isNum(p) && isNum(p0) && p0 > 0 ? (p / p0 - 1) * 100 : null; }
   function pct(v) { return isNum(v) ? (v > 0 ? "+" : "") + fmt(v, 1, "%") : "—"; }
+  // 4/30 至今漲跌：漲綠跌紅（台股、美股同樣寫法）
+  function pctc(v) { return isNum(v) ? '<span class="' + (v >= 0 ? "pos" : "neg") + '">' + (v >= 0 ? "+" : "") + fmt(v, 1, "%") + "</span>" : "—"; }
 
   /* ---------- 載入 ---------- */
   function load() {
@@ -94,7 +96,7 @@
   function card(s) {
     var chips = [
       ["ROE5年最低", fmt(s.rm, 1, "%")], ["PB", fmt(s.pb, 2)], ["殖利率", fmt(s.y, 1, "%")],
-      ["營收成長", fmt(s.rg, 1, "%")], ["4/30 至今", pct(chg(s.p, s.p0))]
+      ["營收成長", fmt(s.rg, 1, "%")], ["4/30 至今", pctc(chg(s.p, s.p0))]
     ].map(function (x) { return '<span class="chip">' + x[0] + " " + x[1] + "</span>"; }).join("");
     var tag = s.fin ? '<span class="chip">金融股不適用</span>' :
       s.ok ? '<span class="chip good">四項通過</span>' : '<span class="chip">' + (s.f === "----" ? "未評估" : (s.k || 0) + "/4") + "</span>";
@@ -233,7 +235,7 @@
         " · " + esc(a.market || "") + " · " + esc(a.industry || "") + '</span></div><div class="price">' + fmt(a.price, 2) + "</div></div>" +
         '<div class="big ' + cls + '" style="margin-top:8px">' + esc(k.verdict || a.verdict) + "</div>" +
         (a.hl ? '<p class="note">' + esc(a.hl) + "</p>" : "") +
-        (isNum(k.p0) ? '<p class="note">4/30 收盤 ' + fmt(k.p0, 2) + "，至今漲跌 " + pct(chg(a.price, k.p0)) + "（不含股利）</p>" : "") + "</section>";
+        (isNum(k.p0) ? '<p class="note">4/30 收盤 ' + fmt(k.p0, 2) + "，至今漲跌 " + pctc(chg(a.price, k.p0)) + "（不含股利）</p>" : "") + "</section>";
 
       html += '<section class="sec"><h2>四項選股條件（' + esc(String(k.date || "").replace(/-/g, "/")) + "）</h2>";
       (a.checks || []).forEach(function (c, i) {

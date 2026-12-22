@@ -44,9 +44,10 @@
   }
   function card(s) {
     var chips = [["ROE5年最低", fmt(s.rm, 1, "%")], ["股東回報率", fmt(s.shy, 1, "%")], ["營收成長", fmt(s.rg, 1, "%")]]
+      .concat(s.ipo ? [] : [["4/30 至今", pct(chg(s))]])
       .map(function (x) { return '<span class="chip">' + x[0] + " " + x[1] + "</span>"; }).join("");
     var tag = s.ipo ? '<span class="chip warn">新上市</span>' : s.ok ? '<span class="chip good">三項通過</span>' : '<span class="chip">' + (s.k || 0) + "/3</span>";
-    var sub = s.ipo ? "<span>" + esc(s.ipo.replace(/-/g, "/")) + " 上市</span>" : "<span>4/30 起 " + pct(chg(s)) + "</span>";
+    var sub = s.ipo ? "<span>" + esc(s.ipo.replace(/-/g, "/")) + " 上市</span>" : "";
     return '<a class="card" href="#/s/' + esc(s.c) + '"><div class="row"><div><span class="name">' + esc(title(s)) + '</span><span class="code">' + esc(s.c) + "</span></div>" +
       '<div class="price">$' + fmt(s.p, 2) + "</div></div>" +
       '<div class="meta">' + flagsHtml(s.f) + tag + "<span>" + esc(s.i || "") + "</span>" + sub + "</div>" +
@@ -71,7 +72,7 @@
     var inds = {}; D.stocks.forEach(function (s) { if (s.i && (state.tab === "all" || s.ok)) inds[s.i] = 1; });
     var indOpts = '<option value="">全部產業</option>' + Object.keys(inds).sort(function (a, b) { return a.localeCompare(b, "zh-TW"); })
       .map(function (i) { return "<option" + (i === state.ind ? " selected" : "") + ">" + esc(i) + "</option>"; }).join("");
-    var sorts = (state.tab === "pick" ? [["group", "依產業分組"]] : []).concat([["roe", "ROE 高→低"], ["shy", "股東回報率高→低"], ["rev", "營收成長高→低"], ["ret", "4/30 起股價漲跌"], ["mcap", "市值大→小"], ["pass", "通過項目多→少"], ["code", "代號"]])
+    var sorts = (state.tab === "pick" ? [["group", "依產業分組"]] : []).concat([["roe", "ROE 高→低"], ["shy", "股東回報率高→低"], ["rev", "營收成長高→低"], ["ret", "4/30 至今漲跌"], ["mcap", "市值大→小"], ["pass", "通過項目多→少"], ["code", "代號"]])
       .map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === state.sort ? " selected" : "") + ">" + x[1] + "</option>"; }).join("");
     app.innerHTML = '<div class="tabs" role="tablist"><button class="tab" data-tab="pick" aria-selected="' + (state.tab === "pick") + '">美股優等生</button>' +
       '<button class="tab" data-tab="all" aria-selected="' + (state.tab === "all") + '">全部股票</button></div>' +
@@ -164,7 +165,7 @@
     var html = '<a class="back" href="#/">‹ 回清單</a><section class="sec"><div class="row"><div><span class="name">' + esc(title(a)) + '</span><span class="code">' + esc(a.c) + " · " + esc(a.i) + "</span></div>" +
       '<div class="price">$' + fmt(a.p, 2) + "</div></div><div class=\"note\">" + esc(a.n) + " · 市值約 " + fmt(a.mcap * 10, 0) + " 億美元</div>" +
       '<div class="big ' + cls + '" style="margin-top:8px">' + verdict + "</div>" +
-      (a.hl ? '<p class="note">' + esc(a.hl) + "</p>" : "") + (a.p0 ? '<p class="note">4/30 收盤 $' + fmt(a.p0, 2) + "，至 " + esc(D.meta.price_date) + " 股價漲跌 " + pct(c0) + "（不含股利）</p>" : "") + "</section>";
+      (a.hl ? '<p class="note">' + esc(a.hl) + "</p>" : "") + (a.p0 ? '<p class="note">4/30 收盤 $' + fmt(a.p0, 2) + "，至今漲跌 " + pct(c0) + "（不含股利）</p>" : "") + "</section>";
     var chk = [
       [a.f.charAt(0), "獲利能力", "近 5 年 ROE 最低值", fmt(a.rm, 1, "%"), "≥ " + C.roe_min + "%", "每年淨利 ÷ 平均股東權益，取 5 年中最低的一年"],
       [a.f.charAt(1), "回饋股東", "股東回報率", fmt(a.shy, 1, "%"), "≥ " + C.shy_min + "%", (isNum(a.div) ? "（現金股利 " + fmt(a.div, 0) + " + 買回庫藏股 " + fmt(a.bb, 0) + " 百萬美元）÷ 市值" : "（現金股利＋買回庫藏股）÷ 市值")],
